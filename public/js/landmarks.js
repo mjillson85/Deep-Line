@@ -36,4 +36,6 @@ export const PICTURES = {
   igloo: sh(23, 32) + g(`<path fill="#f6fbfc" d="M10 56q0-28 22-28t22 28z"/><path fill="#dcebf0" d="M24 56q0-14 9-14t9 14z"/><path fill="#24465a" d="M28 56q0-9 5-9t5 9z"/><path fill="none" stroke="#a9c5cf" stroke-width="1.300" d="M13 46h12M41 46h10M18 37h27M32 28v9M22 37v9M44 37v9"/>`),
 };
 for (const k in PICTURES) PICTURES[k] = PICTURES[k].replace(/(\.\d*?[1-9])0+(?=[^\d])/g, '$1');
-export const pictureURL = (k, px) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="-1 -1 66 66" fill="none">${PICTURES[k]}</svg>`);
+// These have a painted picture in img/sights; the rest are still drawn here.
+export const PAINTED = new Set('liberty bridge eiffel bigben taj pyramids lion moose'.split(' '));
+export const pictureURL = (k, px) => PAINTED.has(k) ? new URL(`../img/sights/${k}.webp`, import.meta.url).href : 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="-1 -1 66 66" fill="none">${PICTURES[k]}</svg>`);

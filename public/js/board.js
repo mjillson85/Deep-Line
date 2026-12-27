@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mapOf } from '../../shared/maps.js';
 import { PLAYER, CARD, TROUBLE } from './look.js';
-import { pictureURL } from './landmarks.js';
+import { pictureURL, PAINTED } from './landmarks.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TILT = .07, SLOT_Y = .15, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -73,9 +73,10 @@ function seaTexture() {
   });
 }
 // Landmarks look like die-cut pieces: the picture with a cream edge and a soft shadow.
-function sticker(im) {
-  const cut = canvas(512, 512, (g) => { for (let i = 0; i < 20; i++) g.drawImage(im, 16 + Math.cos(i * Math.PI / 10) * 9, 16 + Math.sin(i * Math.PI / 10) * 9, 480, 480); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff8e4'; g.fillRect(0, 0, 512, 512); });
-  return tex(canvas(512, 512, (g) => { g.shadowColor = 'rgba(20,14,4,.55)'; g.shadowBlur = 12; g.shadowOffsetX = 5; g.shadowOffsetY = 7; g.drawImage(cut, 0, 0); g.shadowColor = 'transparent'; g.drawImage(im, 16, 16, 480, 480); }));
+function sticker(im, painted) {
+  const edge = painted ? 4 : 9; // fine painted detail drowns under a wide edge
+  const cut = canvas(512, 512, (g) => { for (let i = 0; i < 20; i++) g.drawImage(im, 16 + Math.cos(i * Math.PI / 10) * edge, 16 + Math.sin(i * Math.PI / 10) * edge, 480, 480); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff8e4'; g.fillRect(0, 0, 512, 512); });
+  return tex(canvas(512, 512, (g) => { g.shadowColor = 'rgba(20,14,4,.55)'; g.shadowBlur = 12; g.shadowOffsetX = 5; g.shadowOffsetY = 7; g.drawImage(cut, 0, 0); g.shadowColor = 'transparent'; if (painted) g.filter = 'contrast(1.15) saturate(1.2)'; g.drawImage(im, 16, 16, 480, 480); if (painted) g.drawImage(im, 16, 16, 480, 480); }));
 }
 const glowTex = () => tex(canvas(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.25, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }));
 const ribbonTex = () => tex(canvas(4, 64, (g) => { const r = g.createLinearGradient(0, 0, 0, 64); r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(.5, 'rgba(255,255,255,.8)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 4, 64); }));
@@ -153,8 +154,8 @@ export class Board {
       const g = new THREE.Group(); g.add(...this.copies(r, m)); S.add(g); return g; });
     // landmarks: flat pictures lying just above the land, under the cables
     for (const [k, x, z, q] of [...SIGHTS].sort((a, b) => a[2] - b[2])) {
-      const im = new Image(), m = new THREE.Mesh(flat(q * 1.14, q * 1.14), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); m.visible = false; m.position.set(x, .07, z); S.add(m);
-      im.onload = () => { if (this.scene !== S) return; m.material.map = sticker(im); m.material.needsUpdate = true; m.visible = true; }; im.src = pictureURL(k, 480);
+      const im = new Image(), m = new THREE.Mesh(flat(q * (PAINTED.has(k) ? 1.36 : 1.14), q * (PAINTED.has(k) ? 1.36 : 1.14)), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); m.visible = false; m.position.set(x, .07, z); S.add(m);
+      im.onload = () => { if (this.scene !== S) return; m.material.map = sticker(im, PAINTED.has(k)); m.material.needsUpdate = true; m.visible = true; }; im.src = pictureURL(k, 480);
     }
     this.paintPlaces();
     const isle = new THREE.CylinderGeometry(.2, .23, .1, 11);
