@@ -47,10 +47,11 @@ function shut() { closeSheet(); if (ses?.online && ses.room && !ses.room.playing
 async function send(a) { if (busySend) return; busySend = true; const err = await ses.send(a).finally(() => { busySend = false; }); if (err) say(err, 'bad'); return err; }
 
 /* ---------- what everyone did ---------- */
+const take = () => v?.draw || ses?.room?.settings.draw || DRAW; // cards on a drawing turn
 let deeds = []; // one entry per turn: { p, turn, text, route }
 function note1(e) {
   const p = e.p, last = deeds.at(-1), c = e.color ? `${/^[aeiou]/.test(CARD[e.color].name) ? 'an' : 'a'} ${CARD[e.color].name} card` : 'a mystery card';
-  if (e.type === 'draw') { if (last?.draws < DRAW && last.p === p) { last.draws++; last.text = /^Took (a|two) mystery cards?$/.test(last.text) && !e.color ? `Took ${last.draws === 2 ? 'two' : 'three'} mystery cards` : `${last.text} and ${c}`; } else deeds.push({ p, draws: 1, text: `Took ${c}` }); }
+  if (e.type === 'draw') { if (last?.draws < take() && last.p === p) { last.draws++; last.text = /^Took (a|two) mystery cards?$/.test(last.text) && !e.color ? `Took ${last.draws === 2 ? 'two' : 'three'} mystery cards` : `${last.text} and ${c}`; } else deeds.push({ p, draws: 1, text: `Took ${c}` }); }
   if (e.type === 'claim') { const r = ROUTES[e.route]; deeds.push({ p, route: r.id, text: `Laid ${name(r.a)} to ${name(r.b)}, +${ROUTE_POINTS[r.len]}` }); }
   if (e.type === 'keep' && v.phase !== 'setup' && last?.offer) { last.offer = false; last.text = `Kept ${plural(e.n, 'new contract')}`; }
   if (e.type === 'offer') deeds.push({ p, offer: true, text: 'Is choosing new contracts' });
@@ -130,7 +131,7 @@ function render() {
   if (!y) { $('alerts').innerHTML = ''; st.textContent = 'You are watching this game.'; $('hand').innerHTML = ''; $('ownT').textContent = ''; $('drawT').textContent = 'Cards on the table'; $('lay').hidden = $('mine').hidden = true; fit(); return; }
   const old = $('hand').dataset, now = [...COLORS, SHIP];
   const held = now.reduce((t, c) => t + (y.hand[c] || 0), 0);
-  $('drawT').innerHTML = !on ? 'Cards on the table' : d ? `Take <b>${DRAW - d > 1 ? DRAW - d + ' more' : 'one more'}</b>` : `Take cards <small>pick ${DRAW}</small>`; $('ownT').innerHTML = `Your hand <small>${plural(held, 'card')}</small>`;
+  $('drawT').innerHTML = !on ? 'Cards on the table' : d ? `Take <b>${take() - d > 1 ? take() - d + ' more' : 'one more'}</b>` : `Take cards <small>pick ${take()}</small>`; $('ownT').innerHTML = `Your hand <small>${plural(held, 'card')}</small>`;
   // Only what you hold, as little stacks: three reds are one red card with a 3 on it.
   $('hand').innerHTML = now.filter((c) => y.hand[c]).map((c) => { const n = y.hand[c]; return `<div class="chip ${n > (old['c' + now.indexOf(c)] ?? n) ? 'bump' : ''}" data-n="${Math.min(n, 3)}" style="${tint(c)}" role="img" aria-label="You have ${n} ${CARD[c].name}">${face(c)}<b>${n}</b></div>`; }).join('') || '<p>No cards yet. Take some from the table.</p>';
   now.forEach((c, i) => { old['c' + i] = y.hand[c] || 0; });
@@ -143,7 +144,7 @@ function render() {
   $('lay').hidden = !can.length; $('lay').innerHTML = `Can lay<br>${plural(can.length, 'route')}`;
   $('recap').innerHTML = `<h3>${on ? 'Since your last turn' : 'What happened'}</h3>${(on ? sinceMine() : deeds.slice(-5)).slice().reverse().map(entry).join('') || '<p>Nobody has moved yet.</p>'}<button data-do="history">Show everything</button>`;
   st.innerHTML = v.phase === 'over' ? '<button class="go" data-do="results">Final scores</button>' : y.offer ? '<i>Pick the contracts you want to keep</i>' : v.phase === 'setup' ? 'Waiting for the others to choose contracts' : !on ? doing() : y.mustPass ? '<button class="go" data-do="pass">No moves left: pass</button>'
-    : d ? `<i>Take ${DRAW - d > 1 ? DRAW - d + ' more cards' : 'one more card'}</i>` : `<i>${v.turnsLeft !== null ? 'Your last turn!' : 'Your turn.'}</i> ${can.length ? 'Tap a route or take a card' : 'Take a card'}`;
+    : d ? `<i>Take ${take() - d > 1 ? take() - d + ' more cards' : 'one more card'}</i>` : `<i>${v.turnsLeft !== null ? 'Your last turn!' : 'Your turn.'}</i> ${can.length ? 'Tap a route or take a card' : 'Take a card'}`;
 }
 // Say what a rival is doing right now, or what they just did.
 function doing() { const p = v.players[v.turn], h = deeds.at(-1); return `<span class="now" style="--c:${PLAYER[p.seat]}">${esc(p.name)}</span> ${h && h.p === p.seat && (v.drawn || h.offer) ? h.text.toLowerCase().replace(/^is /, 'is ') : 'is up'}`; }
@@ -263,7 +264,7 @@ function results() {
 const rules = () => `<ol><li><b>Goal:</b> the most points. You get them by laying cable and finishing contracts.</li>
 <li><b>Start:</b> you get 6 cards and 3 contracts. Keep at least 2 contracts. Whoever plays later gets a card or two extra.</li>
 <li><b>On your turn, pick one:</b> take cards, lay a route, or take contracts.</li>
-<li><b>Take cards:</b> take ${DRAW}, face-up or mystery, in any mix. Repair ships are never face-up: they only come from the mystery pile.</li>
+<li><b>Take cards:</b> take ${take()}, face-up or mystery, in any mix. Repair ships are never face-up: they only come from the mystery pile.</li>
 <li><b>Lay a route:</b> pay one card per section, all in the route's color. Grey routes take any one color. Repair ships count as any color.</li>
 <li><b>Route points:</b> ${ROUTE_POINTS.slice(1).join(', ')} for lengths 1 to 6.</li>
 <li><b>Side-by-side routes:</b> you can own only one of the pair. With 2 or 3 players, the other one closes.</li>
@@ -279,7 +280,7 @@ function lobby(r) {
   const host = r.hostPid === ses.pid, seats = r.members.filter((m) => m.seated);
   document.body.className = 'online'; $('dock').hidden = !v; useMap(r.settings.map); if (!v) { board.sync(ROUTES.map(() => -1)); board.setTrouble(null, []); } plates(); fit();
   sheet('lobby', `<h2>Your room</h2><div class="row"><span class="code" style="user-select:text;-webkit-user-select:text">${esc(r.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>${avRow()}${r.members.map((m) => `<div class="who">${esc(m.name)} <small>${[m.pid === ses.pid && 'you', m.pid === r.hostPid && 'host', m.bot && m.bot + ' bot', !m.connected && 'away', !m.seated && 'watching'].filter(Boolean).join(', ')}</small>${host && m.pid !== ses.pid ? `<button data-kick="${esc(m.pid)}" aria-label="Remove ${esc(m.name)}">Remove</button>` : ''}</div>`).join('')}
-  ${host ? `<div class="opts">${radios('rmap', 'Map', [['world', 'World'], ['atlantic', 'Atlantic, quick']], r.settings.map)}${radios('rtrouble', 'Trouble', [['1', 'On'], ['0', 'Off']], r.settings.trouble ? '1' : '0')}</div>` : `<p>${r.settings.map === 'world' ? 'World map' : 'Atlantic map'}, trouble at sea ${r.settings.trouble ? 'on' : 'off'}.</p>`}
+  ${host ? `<div class="opts">${radios('rmap', 'Map', [['world', 'World'], ['atlantic', 'Atlantic, quick']], r.settings.map)}${radios('rtrouble', 'Trouble', [['1', 'On'], ['0', 'Off']], r.settings.trouble ? '1' : '0')}${radios('rdraw', 'Draw', [['2', '2 cards'], ['3', '3, faster']], r.settings.draw)}</div>` : `<p>${r.settings.map === 'world' ? 'World map' : 'Atlantic map'}, trouble at sea ${r.settings.trouble ? 'on' : 'off'}, take ${r.settings.draw} cards a turn.</p>`}
   ${host ? `<div class="row"><button class="alt" data-do="bot" ${seats.length > 4 ? 'disabled' : ''}>Add a bot</button><button class="go" data-do="begin" ${r.members.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p>Waiting for the host to start.</p>'}<button class="alt" data-do="quit">Leave</button>`, true); avText();
 }
 
@@ -334,7 +335,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => {
   const t = e.target; if (t.name === 'map') { store.set('deepline.map', t.value); const keep = [val('rivals'), val('level')]; store.set('deepline.rivals', keep[0]); store.set('deepline.level', keep[1]); toTitle(); }
-  if (t.name === 'rmap') ses.ask('settings', { map: t.value }); if (t.name === 'rtrouble') ses.ask('settings', { trouble: t.value === '1' });
+  if (t.name === 'rmap') ses.ask('settings', { map: t.value }); if (t.name === 'rdraw') ses.ask('settings', { draw: +t.value }); if (t.name === 'rtrouble') ses.ask('settings', { trouble: t.value === '1' });
 });
 document.addEventListener('pointerdown', () => ses?.media?.unlockPlayback(), { passive: true });
 document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'joinForm') goOnline($('code').value.trim().toUpperCase()); if (e.target.id === 'chatForm') { const t = $('chatText').value.trim(); if (t) ses.ask('chat', { text: t }); $('chatText').value = ''; } });

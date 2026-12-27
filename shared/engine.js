@@ -15,16 +15,16 @@ const GAP = [0, 0, 4, 3, 3, 3];                 // rounds between warnings, by n
 const QUIET_ROUNDS = 3;                        // no trouble until everyone has had this many turns
 const SIZE = { atlantic: [12, 12], world: [16, 16] }; // cards of each color, repair ships
 const MARKET = 5, HAND = 6;
-export const DRAW = 3;                         // cards taken on a drawing turn
+export const DRAW = 2;                         // cards taken on a drawing turn, unless the room is trying out 3
 
 export class Game {
   // players: [{ id, name, bot }]; seed makes a game repeatable for tests.
   // opts.map: 'world' or 'atlantic'. opts.trouble: sharks, storms and anchors that cut cables.
-  constructor(players, seed = Math.floor(Math.random() * 2 ** 31), { map = 'atlantic', trouble = false } = {}) {
+  constructor(players, seed = Math.floor(Math.random() * 2 ** 31), { map = 'atlantic', trouble = false, draw = DRAW } = {}) {
     if (!MAPS[map]) throw new Error('No such map'); const { ROUTES, CONTRACTS, cables: CABLES } = MAPS[map], [PER_COLOR, SHIPS] = SIZE[map];
     if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) throw new Error('2 to 5 players');
     const s = this.s = {
-      map, troubleOn: !!trouble, trouble: null, aim: null, lastHit: -1, cut: ROUTES.map(() => false), rng: seed >>> 0, phase: 'setup', turn: 0, drawn: 0, turnsLeft: null, finalBy: null, seq: 0, turnNo: 1,
+      map, draw: draw === 3 ? 3 : 2, troubleOn: !!trouble, trouble: null, aim: null, lastHit: -1, cut: ROUTES.map(() => false), rng: seed >>> 0, phase: 'setup', turn: 0, drawn: 0, turnsLeft: null, finalBy: null, seq: 0, turnNo: 1,
       players: players.map((p, i) => ({ id: p.id, name: p.name, bot: !!p.bot, face: p.face ?? i, seat: i, score: 0, cables: CABLES, hand: {}, contracts: [], offer: null })),
       owner: ROUTES.map(() => -1), deck: [], discard: [], market: [], contracts: CONTRACTS.map((c) => c.id), events: [], results: null,
     };
@@ -122,7 +122,7 @@ export class Game {
         this.give(p, c); s.drawn++;
         this.log('draw', { p: p.seat, slot: a.slot, color: c });
       }
-      if (s.drawn >= DRAW || !this.canDraw()) this.endTurn();
+      if (s.drawn >= (s.draw || 2) || !this.canDraw()) this.endTurn();
       return null;
     }
     if (a.type === 'defend' || a.type === 'repair') { // free: neither one uses up your turn
@@ -214,7 +214,7 @@ export class Game {
   view(id) {
     const s = this.s, me = this.player(id), { ROUTES, CONTRACTS } = this.map, live = this.live;
     return {
-      map: s.map, troubleOn: s.troubleOn, trouble: s.trouble, aim: s.aim || null, cut: s.cut.slice(),
+      map: s.map, draw: s.draw || 2, troubleOn: s.troubleOn, trouble: s.trouble, aim: s.aim || null, cut: s.cut.slice(),
       phase: s.phase, turn: s.turn, turnNo: s.turnNo, drawn: s.drawn, turnsLeft: s.turnsLeft, finalBy: s.finalBy,
       owner: s.owner.slice(), market: s.market.slice(), deck: s.deck.length + s.discard.length, contractsLeft: s.contracts.length,
       players: s.players.map((p) => ({ id: p.id, name: p.name, bot: p.bot, face: p.face, seat: p.seat, score: p.score, cables: p.cables, line: this.lines[p.seat], cards: Object.values(p.hand).reduce((a, b) => a + b, 0), contracts: p.contracts.length, choosing: !!p.offer })),

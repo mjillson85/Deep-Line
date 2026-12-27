@@ -31,10 +31,14 @@ test('setup needs two contracts, then play begins', () => {
   assert.match(g.act('p0', { type: 'keep', ids: p.offer.slice(0, 1) }), /at least 2/);
   begin(g); assert.equal(g.s.phase, 'play');
 });
-test('turn order, three draws, and repair ships never lie face up', () => {
+test('a room can play with three cards a turn', () => {
+  const g = begin(new Game([{ id: 'p0', name: 'a' }, { id: 'p1', name: 'b' }], 5, { draw: 3 })); const id = g.current.id; assert.equal(g.view(id).draw, 3);
+  for (let i = 0; i < 3; i++) { assert.equal(g.current.id, id); assert.equal(g.act(id, { type: 'draw', slot: 'deck' }), null); } assert.notEqual(g.current.id, id);
+});
+test('turn order, two draws, and repair ships never lie face up', () => {
   const g = begin(mk(2)); const id = g.current.id, other = g.s.players.find((p) => p.id !== id).id;
-  assert.equal(DRAW, 3); assert.equal(g.act(other, { type: 'draw', slot: 'deck' }), 'Not your turn');
-  assert.equal(g.act(id, { type: 'draw', slot: 'deck' }), null); assert.equal(g.act(id, { type: 'draw', slot: 0 }), null); assert.equal(g.current.id, id);
+  assert.equal(DRAW, 2); assert.equal(g.act(other, { type: 'draw', slot: 'deck' }), 'Not your turn');
+  assert.equal(g.act(id, { type: 'draw', slot: 'deck' }), null); assert.equal(g.current.id, id);
   assert.match(g.act(id, { type: 'claim', route: 0, color: 'R' }), /Finish taking/);
   assert.equal(g.act(id, { type: 'draw', slot: 4 }), null); assert.equal(g.current.id, other);
   for (let i = 0; i < 60; i++) { const p = g.current.id; assert.equal(g.act(p, { type: 'draw', slot: i % 5 }), null); assert.ok(!g.s.market.includes(SHIP)); assert.equal(g.s.market.length, 5); }

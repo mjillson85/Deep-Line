@@ -26,7 +26,7 @@ export class Room {
   constructor(io) {
     this.io = io; this.code = makeCode();
     this.members = new Map(); // private key -> member
-    this.hostKey = null; this.game = null; this.settings = { map: 'world', trouble: true }; this.timer = null; this.deadline = 0; this.chat = []; this.emptySince = Date.now();
+    this.hostKey = null; this.game = null; this.settings = { map: 'world', trouble: true, draw: 2 }; this.timer = null; this.deadline = 0; this.chat = []; this.emptySince = Date.now();
     rooms.set(this.code, this);
   }
   list() { return [...this.members.values()]; }
@@ -65,7 +65,7 @@ export class Room {
   configure(m, d) {
     if (m.key !== this.hostKey) return 'Only the host can change that';
     if (this.game && this.game.s.phase !== 'over') return 'The game has started';
-    if (Object.hasOwn(MAPS, d?.map)) this.settings.map = d.map; if (typeof d?.trouble === 'boolean') this.settings.trouble = d.trouble;
+    if (Object.hasOwn(MAPS, d?.map)) this.settings.map = d.map; if (typeof d?.trouble === 'boolean') this.settings.trouble = d.trouble; if (d?.draw === 2 || d?.draw === 3) this.settings.draw = d.draw;
     this.broadcast(); return null;
   }
   kick(m, pid) {
