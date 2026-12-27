@@ -21,7 +21,7 @@ document.body.insertAdjacentHTML('afterbegin', artSheet() + '<svg width="0" heig
 const mini = (id) => { const k = CONTRACTS[id], a = CITY[k.a], b = CITY[k.b], B = M.BOUNDS, w = B.x1 - B.x0, h = B.z1 - B.z0, u = w / 46, far = M.wrap && Math.abs(a.x - b.x) > w * .62; return `<svg class="mini${M.wrap ? '' : ' sq'}" viewBox="${B.x0} ${B.z0} ${w} ${h}" aria-hidden="true"><use href="#mini-${M.id}"/>${far ? '' : `<path d="M${a.x} ${a.z}Q${(a.x + b.x) / 2} ${Math.min(a.z, b.z) - Math.abs(a.x - b.x) * .16} ${b.x} ${b.z}" fill="none" stroke="#ff5a3c" stroke-width="${u * .7}" stroke-dasharray="${u * 1.3} ${u * .9}" stroke-linecap="round"/>`}${[a, b].map((c) => `<circle cx="${c.x}" cy="${c.z}" r="${u * 1.35}" fill="#ff5a3c" stroke="#fff" stroke-width="${u * .55}"/>`).join('')}</svg>`; };
 
 let ses = null, v = null, seen = 0, arc = null, sheetKind = null, picks = new Set(), chat = [], sayTimer = 0, busySend = false, lastDraw = 0;
-const board = new Board($('sea'));
+let board; try { board = new Board($('sea')); } catch (e) { $('start').innerHTML = '<p>This browser can\'t draw 3D, so the game can\'t start. Try Chrome, Edge or Safari, and check that hardware acceleration is turned on.</p>'; throw e; }
 function useMap(id) { if (M?.id === id) return; M = mapOf(id); ({ ROUTES, CONTRACTS, CITY } = M); if (!$(`mini-${id}`)) { const B = M.BOUNDS; $('mini').insertAdjacentHTML('beforeend', `<g id="mini-${id}"><rect x="${B.x0}" y="${B.z0}" width="${B.x1 - B.x0}" height="${B.z1 - B.z0}" fill="#1a5fae"/><path fill="#8dbb62" d="${M.LAND.map((p) => 'M' + p.join(' ') + 'z').join('')}"/></g>`); } board.load(id); fit(); }
 window.deepline = { board, get view() { return v; }, get session() { return ses; } }; // handy in the console
 
@@ -170,7 +170,7 @@ function plates() {
   faces();
 }
 function faces() {
-  const md = ses?.media; if (!md) return;
+  const md = ses?.media; if (!md) return; avText();
   for (const el of document.querySelectorAll('.plate')) {
     const pid = el.dataset.pid, me = pid === ses.pid, slot = el.querySelector('.face'), m = ses.room?.members.find((k) => k.pid === pid); let vid = null;
     if (me) { if (md.camOn && ses.self) { vid = ses.selfVid ||= Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, className: 'me' }); if (vid.srcObject !== ses.self) vid.srcObject = ses.self; } } else if (m?.media?.cam) vid = md.videoMap().get(pid) || null;
@@ -181,6 +181,11 @@ function faces() {
   }
   for (const p of md.peers.values()) if (p.video && !p.video.isConnected) md.videoHost.append(p.video); // keep hearing people whose picture isn't shown
 }
+// Big labelled switches for the lobby, the menu and your own card. faces() keeps the words right.
+const avRow = () => `<div class="row av"><button class="alt" data-do="cam">${icon.cam}<span></span></button><button class="alt" data-do="mic">${icon.mic}<span></span></button></div>`;
+function avText() {
+  const md = ses?.media; for (const b of document.querySelectorAll('.av button')) { const cam = b.dataset.do === 'cam', on = cam ? md?.camOn : md?.micOn; b.classList.toggle('lit', !!on); b.lastElementChild.textContent = `${on ? 'Turn off' : 'Turn on'} ${cam ? 'camera' : 'mic'}`; }
+}
 async function media(kind) {
   const md = ses.media, cam = kind === 'cam';
   if (md.local && (cam ? md.local.getVideoTracks() : md.local.getAudioTracks()).length) { cam ? md.toggleCam() : md.toggleMic(); faces(); return; }
@@ -190,7 +195,7 @@ async function media(kind) {
 }
 function playerSheet(seat) {
   const x = people().find((k) => k.seat === seat); if (!x) return; const md = ses.media, m = ses.room?.members.find((k) => k.pid === x.pid);
-  sheet('player', `${X}<h2 style="padding-right:48px">${x.me ? 'You' : esc(x.name)}</h2>${x.p ? `<p>${plural(x.p.cards, 'card')} in hand, ${plural(x.p.contracts, 'contract')}, ${x.p.cables} cable left, ${plural(x.p.score, 'point')}.</p>` : ''}${md && !x.me && m && !m.bot ? `<div class="row"><button class="alt" data-block="muted" data-who="${esc(x.pid)}" data-seat="${seat}">${md.isMuted(x.pid) ? 'Unmute' : 'Mute'}</button><button class="alt" data-block="hidden" data-who="${esc(x.pid)}" data-seat="${seat}">${md.isHidden(x.pid) ? 'Show camera' : 'Hide camera'}</button></div><p>This only changes what you see and hear.</p>` : ''}`);
+  sheet('player', `${X}<h2 style="padding-right:48px">${x.me ? 'You' : esc(x.name)}</h2>${x.p ? `<p>${plural(x.p.cards, 'card')} in hand, ${plural(x.p.contracts, 'contract')}, ${x.p.cables} cable left, ${plural(x.p.score, 'point')}.</p>` : ''}${md && x.me ? avRow() : ''}${md && !x.me && m && !m.bot ? `<div class="row"><button class="alt" data-block="muted" data-who="${esc(x.pid)}" data-seat="${seat}">${md.isMuted(x.pid) ? 'Unmute' : 'Mute'}</button><button class="alt" data-block="hidden" data-who="${esc(x.pid)}" data-seat="${seat}">${md.isHidden(x.pid) ? 'Show camera' : 'Hide camera'}</button></div><p>This only changes what you see and hear.</p>` : ''}`); avText();
 }
 function marks() {
   const open = new Set(), done = new Set(); if (!v?.you) { board.mark(open, done); return; }
@@ -258,14 +263,14 @@ const rules = () => `<ol><li><b>Goal:</b> the most points. You get them by layin
 <li><b>Bonus:</b> the longest unbroken line earns ${LONGEST_BONUS}. If it's a tie, everyone tied gets it.</li>
 <li><b>Trouble at sea:</b> sharks, storms and anchors go after cables that are already laid. You get a full round of warning. On your turn, protect the cable with a repair ship or ${GUARD} matching cards, or take the risk and mend it afterwards with a repair ship or ${MEND}. Neither uses up your turn. Whoever is in last place is left alone. A cut cable doesn't count for contracts or the longest line.</li>
 <li><b>No move?</b> Pass. If everyone passes in a row, the game ends.</li></ol><p>On the world map, lines that run off one side come back on the other. Drag to move the map, pinch or scroll to zoom. Orange cities still need connecting.</p>`;
-function menuSheet() { sheet('menu', `${X}<h2>Deep Line</h2><div class="row"><button class="alt" data-do="rules">How to play</button><button class="alt" data-do="history">What happened</button>${ses.online ? '' : `<button class="alt" data-do="pace">Rivals play: ${store.get('deepline.pace') || 'normal'}</button>`}<button class="alt" data-do="sound">Effects: ${sound.on ? 'on' : 'off'}</button><button class="alt" data-do="sea">Ocean sound: ${sound.sea ? 'on' : 'off'}</button>${ses.online ? '<button class="alt" data-do="chat">Chat</button>' : ''}<button class="alt" data-do="leave">${ses.online ? 'Leave room' : 'Main menu'}</button></div>${ses.online ? `<div class="row"><span class="code">${esc(ses.room.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>` : '<p>Your game is saved in this browser as you play.</p>'}`); }
+function menuSheet() { sheet('menu', `${X}<h2>Deep Line</h2>${ses.online ? avRow() : ''}<div class="row"><button class="alt" data-do="rules">How to play</button><button class="alt" data-do="history">What happened</button>${ses.online ? '' : `<button class="alt" data-do="pace">Rivals play: ${store.get('deepline.pace') || 'normal'}</button>`}<button class="alt" data-do="sound">Effects: ${sound.on ? 'on' : 'off'}</button><button class="alt" data-do="sea">Ocean sound: ${sound.sea ? 'on' : 'off'}</button>${ses.online ? '<button class="alt" data-do="chat">Chat</button>' : ''}<button class="alt" data-do="leave">${ses.online ? 'Leave room' : 'Main menu'}</button></div>${ses.online ? `<div class="row"><span class="code">${esc(ses.room.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>` : '<p>Your game is saved in this browser as you play.</p><p>Cameras and mics are for online rooms: go to the main menu and choose Play online with friends.</p>'}`); avText(); }
 function chatSheet() { const old = $('chatText')?.value || '', had = document.activeElement?.id === 'chatText'; sheet('chat', `${X}<h2>Chat</h2><div id="chatLog">${chat.map((m) => `<p>${m.system ? `<i>${esc(m.text)}</i>` : `<b>${esc(m.name)}</b> ${esc(m.text)}`}</p>`).join('')}</div><form id="chatForm"><input id="chatText" maxlength="240" placeholder="Say something" aria-label="Message" autocomplete="off"></form>`); $('chatText').value = old; $('chatLog').scrollTop = 1e6; if (had) $('chatText').focus(); }
 function lobby(r) {
   const host = r.hostPid === ses.pid, seats = r.members.filter((m) => m.seated);
   document.body.className = 'online'; $('dock').hidden = !v; useMap(r.settings.map); if (!v) { board.sync(ROUTES.map(() => -1)); board.setTrouble(null, []); } plates(); fit();
-  sheet('lobby', `<h2>Your room</h2><div class="row"><span class="code" style="user-select:text;-webkit-user-select:text">${esc(r.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>${r.members.map((m) => `<div class="who">${esc(m.name)} <small>${[m.pid === ses.pid && 'you', m.pid === r.hostPid && 'host', m.bot && m.bot + ' bot', !m.connected && 'away', !m.seated && 'watching'].filter(Boolean).join(', ')}</small>${host && m.pid !== ses.pid ? `<button data-kick="${esc(m.pid)}" aria-label="Remove ${esc(m.name)}">Remove</button>` : ''}</div>`).join('')}
+  sheet('lobby', `<h2>Your room</h2><div class="row"><span class="code" style="user-select:text;-webkit-user-select:text">${esc(r.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>${avRow()}${r.members.map((m) => `<div class="who">${esc(m.name)} <small>${[m.pid === ses.pid && 'you', m.pid === r.hostPid && 'host', m.bot && m.bot + ' bot', !m.connected && 'away', !m.seated && 'watching'].filter(Boolean).join(', ')}</small>${host && m.pid !== ses.pid ? `<button data-kick="${esc(m.pid)}" aria-label="Remove ${esc(m.name)}">Remove</button>` : ''}</div>`).join('')}
   ${host ? `<div class="opts">${radios('rmap', 'Map', [['world', 'World'], ['atlantic', 'Atlantic, quick']], r.settings.map)}${radios('rtrouble', 'Trouble', [['1', 'On'], ['0', 'Off']], r.settings.trouble ? '1' : '0')}</div>` : `<p>${r.settings.map === 'world' ? 'World map' : 'Atlantic map'}, trouble at sea ${r.settings.trouble ? 'on' : 'off'}.</p>`}
-  ${host ? `<div class="row"><button class="alt" data-do="bot" ${seats.length > 4 ? 'disabled' : ''}>Add a bot</button><button class="go" data-do="begin" ${r.members.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p>Waiting for the host to start.</p>'}<button class="alt" data-do="quit">Leave</button>`, true);
+  ${host ? `<div class="row"><button class="alt" data-do="bot" ${seats.length > 4 ? 'disabled' : ''}>Add a bot</button><button class="go" data-do="begin" ${r.members.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p>Waiting for the host to start.</p>'}<button class="alt" data-do="quit">Leave</button>`, true); avText();
 }
 
 /* ---------- title ---------- */

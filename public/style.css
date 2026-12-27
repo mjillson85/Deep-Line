@@ -181,3 +181,6 @@ body:is(.side,.pano) .many .tag strong{font-size:clamp(17px,1.75vw,26px)}body:is
   #hand{flex-wrap:nowrap;gap:8px;min-height:54px}.chip{flex:0 1 44px;height:54px}.chip>b{min-width:20px;height:20px;font-size:13px;right:-5px}#say{right:min(330px,40vw)}#sheet{top:6px;bottom:6px;width:min(400px,50vw)}}
 }
 @media(min-width:820px) and (max-width:1200px) and (min-height:501px){body.pano #market{grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(46px,1.4fr));gap:5px}body.pano #market>.pile{grid-column:auto;margin-left:0}body.pano #market .pile small{white-space:nowrap}}
+
+#sheet .av .alt{display:flex;align-items:center;justify-content:center;gap:8px}#sheet .av svg{width:22px;flex:none}#sheet .av .lit{background:var(--live);color:var(--ink)}
+#sheet .row>.code{flex:1 0 100%;font-size:42px;line-height:1.1}#sheet .av svg{width:20px}#sheet .av .alt{padding:8px 10px;font-size:16px}#sheet .av span{white-space:nowrap}
