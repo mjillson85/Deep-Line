@@ -15,7 +15,7 @@ const GAP = [0, 0, 4, 3, 3, 3];                 // rounds between warnings, by n
 const QUIET_ROUNDS = 3;                        // no trouble until everyone has had this many turns
 const SIZE = { atlantic: [12, 12], world: [16, 16] }; // cards of each color, repair ships
 const MARKET = 5, HAND = 6;
-export const DRAW = 2;                         // cards taken on a drawing turn, unless the room is trying out 3
+export const DRAW = 3;                         // cards taken on a drawing turn, unless the room picks 2
 
 export class Game {
   // players: [{ id, name, bot }]; seed makes a game repeatable for tests.
@@ -24,7 +24,7 @@ export class Game {
     if (!MAPS[map]) throw new Error('No such map'); const { ROUTES, CONTRACTS, cables: CABLES } = MAPS[map], [PER_COLOR, SHIPS] = SIZE[map];
     if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) throw new Error('2 to 5 players');
     const s = this.s = {
-      map, draw: draw === 3 ? 3 : 2, troubleOn: !!trouble, trouble: null, aim: null, lastHit: -1, cut: ROUTES.map(() => false), rng: seed >>> 0, phase: 'setup', turn: 0, drawn: 0, turnsLeft: null, finalBy: null, seq: 0, turnNo: 1,
+      map, draw: draw === 2 ? 2 : 3, troubleOn: !!trouble, trouble: null, aim: null, lastHit: -1, cut: ROUTES.map(() => false), rng: seed >>> 0, phase: 'setup', turn: 0, drawn: 0, turnsLeft: null, finalBy: null, seq: 0, turnNo: 1,
       players: players.map((p, i) => ({ id: p.id, name: p.name, bot: !!p.bot, face: p.face ?? i, seat: i, score: 0, cables: CABLES, hand: {}, contracts: [], offer: null })),
       owner: ROUTES.map(() => -1), deck: [], discard: [], market: [], contracts: CONTRACTS.map((c) => c.id), events: [], results: null,
     };

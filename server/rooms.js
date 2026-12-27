@@ -26,7 +26,7 @@ export class Room {
   constructor(io) {
     this.io = io; this.code = makeCode();
     this.members = new Map(); // private key -> member
-    this.hostKey = null; this.game = null; this.settings = { map: 'world', trouble: true, draw: 2 }; this.timer = null; this.deadline = 0; this.chat = []; this.emptySince = Date.now();
+    this.hostKey = null; this.game = null; this.settings = { map: 'world', trouble: true, draw: 3 }; this.timer = null; this.deadline = 0; this.chat = []; this.emptySince = Date.now();
     rooms.set(this.code, this);
   }
   list() { return [...this.members.values()]; }
