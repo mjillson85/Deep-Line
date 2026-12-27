@@ -11,10 +11,10 @@ const smooth = (t) => t * t * (3 - 2 * t);
 
 // Routes come from the map as points over open water. Everything drawn on a route (slots, cable, ship, sparks) follows them.
 // WRAP is the width of a map whose left and right edges join up, or 0. "over" routes run past an edge; `pos` brings a point back onto the board.
-let BOUNDS, CITIES, CITY, ROUTES, LAND, PLACES, LINES, WRAP, COMPASS, BLOBS, RANGES, INK, RIVERS, BORDERS, LAKES, SIGHTS, W, H, CX, CZ;
+let BOUNDS, CITIES, CITY, ROUTES, LAND, PLACES, LINES, WRAP, COMPASS, INK, BORDERS, SIGHTS, mapName, W, H, CX, CZ;
 const home1 = (p) => { if (WRAP) { if (p.x < BOUNDS.x0) p.x += WRAP; else if (p.x > BOUNDS.x1) p.x -= WRAP; } return p; };
 function useMap(m) {
-  ({ BOUNDS, CITIES, CITY, ROUTES, LAND, PLACES, wrap: WRAP, compass: COMPASS, BLOBS, RANGES, INK, RIVERS, BORDERS, LAKES, SIGHTS } = m); W = BOUNDS.x1 - BOUNDS.x0; H = BOUNDS.z1 - BOUNDS.z0; CX = (BOUNDS.x0 + BOUNDS.x1) / 2; CZ = (BOUNDS.z0 + BOUNDS.z1) / 2;
+  ({ BOUNDS, CITIES, CITY, ROUTES, LAND, PLACES, wrap: WRAP, compass: COMPASS, INK, BORDERS, SIGHTS, id: mapName } = m); W = BOUNDS.x1 - BOUNDS.x0; H = BOUNDS.z1 - BOUNDS.z0; CX = (BOUNDS.x0 + BOUNDS.x1) / 2; CZ = (BOUNDS.z0 + BOUNDS.z1) / 2;
   LINES = ROUTES.map((r) => {
   const c = new THREE.CatmullRomCurve3([], false, 'centripetal'); for (let i = 0; i < r.path.length; i += 2) c.points.push(V(r.path[i], 0, r.path[i + 1]));
   c.arcLengthDivisions = 200; const L = c.getLength(), trim = .18 / L, n = Math.ceil(L / .06);
@@ -35,44 +35,19 @@ function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRG
 const smoothCoast = (p) => { const o = [], n = p.length / 2, edge = (x, z) => Math.abs(x - BOUNDS.x0) < .02 || Math.abs(x - BOUNDS.x1) < .02 || Math.abs(z - BOUNDS.z0) < .02 || Math.abs(z - BOUNDS.z1) < .02;
   for (let i = 0; i < n; i++) { const x = p[i * 2], z = p[i * 2 + 1], a = p[((i + 1) % n) * 2], b = p[((i + 1) % n) * 2 + 1]; if (edge(x, z)) o.push([x, z]); else { const q = p[((i + n - 1) % n) * 2], w = p[((i + n - 1) % n) * 2 + 1]; o.push([x + (q - x) * .22, z + (w - z) * .22], [x + (a - x) * .22, z + (b - z) * .22]); } } return o; };
 const landPath = (S) => { const l = new Path2D(); for (const p of LAND) { smoothCoast(p).forEach(([x, z], i) => l[i ? 'lineTo' : 'moveTo']((x - BOUNDS.x0) * S, (z - BOUNDS.z0) * S)); l.closePath(); } return l; };
-let seedN = 11; const rand = () => (seedN = (seedN * 16807) % 2147483647) / 2147483647;
 
-// The land as a painted relief map: climate colors, deserts, snow, forests and mountain chains.
+// Real terrain and sea floor, baked onto each map by tools/bake-terrain.py. Flat color stands in until the picture arrives.
+const small = Math.min(screen.width, screen.height) < 700; // phones get smaller textures
+function painted(kind, w, base, over) {
+  const S = w / W, h = Math.round(H * S), im = new Image(), draw = (g) => { if (im.naturalWidth) { g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h); } else { g.fillStyle = base; g.fillRect(0, 0, w, h); } over(g, S, w, h); };
+  const cv = canvas(w, h, draw), t = tex(cv); im.onload = () => { const g = cv.getContext('2d'); g.reset?.(); draw(g); t.needsUpdate = true; }; im.src = new URL(`../img/${mapName}-${kind}.webp`, import.meta.url).href; return t;
+}
 function landTexture() {
-  const w = WRAP ? 3072 : 2048, S = w / W, h = Math.round(H * S), k = WRAP ? 1 : 1.35; seedN = 11;
-  return tex(canvas(w, h, (g) => {
-    const X = (x) => (x - BOUNDS.x0) * S, Z = (z) => (z - BOUNDS.z0) * S, base = g.createLinearGradient(0, 0, 0, h);
-    [[0, '#b9c9a4'], [.14, '#84b56a'], [.32, '#8cc55c'], [.5, '#97c858'], [.62, '#74b94e'], [.8, '#8cc55c'], [1, '#94bd76']].forEach(([t, c]) => base.addColorStop(t, c)); g.fillStyle = base; g.fillRect(0, 0, w, h);
-    const blob = (x, z, rx, rz, c, a) => { g.save(); g.translate(X(x), Z(z)); g.scale(rx * S, rz * S); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, c); q.addColorStop(.6, c); q.addColorStop(1, c + '00'); g.globalAlpha = a; g.fillStyle = q; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); };
-    for (const [kind, x, z, rx, rz] of BLOBS) { const c = { desert: '#e8c67c', snow: '#f4f7f4', forest: '#4b8a45' }[kind]; blob(x, z, rx * 1.15, rz * 1.15, c, kind === 'forest' ? .55 : .9); for (let i = 0; i < 6; i++) blob(x + (rand() - .5) * rx * 1.7, z + (rand() - .5) * rz * 1.7, rx * .4, rz * .4, c, .4); }
-    for (let i = 0; i < 900; i++) blob(BOUNDS.x0 + rand() * W, BOUNDS.z0 + rand() * H, .1 + rand() * .35, .07 + rand() * .2, rand() < .5 ? '#ffffff' : '#2f5a26', .05);
-    // farmland: a loose patchwork away from forests and sand
-    for (let i = 0; i < (WRAP ? 420 : 260); i++) { const x = BOUNDS.x0 + rand() * W, z = BOUNDS.z0 + H * (.2 + rand() * .7); if (BLOBS.some(([, a, b, c, d]) => ((x - a) / c) ** 2 + ((z - b) / d) ** 2 < 1.3)) continue;
-      g.save(); g.translate(X(x), Z(z)); g.rotate((rand() - .5) * .8); for (let a = 0; a < 3; a++) for (let b = 0; b < 2; b++) { if (rand() < .25) continue; const u = S * .062 * k; g.fillStyle = ['rgba(214,214,110,.5)', 'rgba(120,176,74,.55)', 'rgba(233,202,112,.45)', 'rgba(96,152,66,.5)'][Math.floor(rand() * 4)]; g.fillRect(a * u, b * u * .8, u * .92, u * .72); } g.restore(); }
-    // borders: a faint dashed ink line
-    g.save(); g.strokeStyle = 'rgba(70,46,20,.42)'; g.lineWidth = S * .013 * k; g.setLineDash([S * .05 * k, S * .035 * k]); for (const l of BORDERS) { g.beginPath(); for (let i = 0; i < l.length; i += 2) g[i ? 'lineTo' : 'moveTo'](X(l[i]), Z(l[i + 1])); g.stroke(); } g.restore();
-    // rivers and lakes
-    g.lineCap = g.lineJoin = 'round'; const river = () => { for (const c of RIVERS) { g.beginPath(); g.moveTo(X(c[0]), Z(c[1])); for (let i = 2; i < c.length - 2; i += 2) g.quadraticCurveTo(X(c[i]), Z(c[i + 1]), X((c[i] + c[i + 2]) / 2), Z((c[i + 1] + c[i + 3]) / 2)); g.lineTo(X(c.at(-2)), Z(c.at(-1))); g.stroke(); } };
-    g.strokeStyle = 'rgba(40,84,40,.35)'; g.lineWidth = S * .05 * k; river(); g.strokeStyle = '#4aa3dc'; g.lineWidth = S * .027 * k; river();
-    for (const [x, z, a, b] of LAKES) { // uneven shorelines, a thin sandy rim
-      const j = Array.from({ length: 11 }, () => .78 + rand() * .4), rx = Math.max(a * S, 5), rz = Math.max(b * S, 5), pt = (i, m) => { const t = (i % 11) / 11 * Math.PI * 2, q = j[i % 11] * m; return [X(x) + Math.cos(t) * rx * q, Z(z) + Math.sin(t) * rz * q]; };
-      for (const [m, c, pad] of [[1, '#e6d9a2', S * .022], [1, '#4aa3dc', 0]]) { g.beginPath(); for (let i = 0; i <= 11; i++) { const p = pt(i, m), n = pt(i + 1, m), mid = [(p[0] + n[0]) / 2, (p[1] + n[1]) / 2]; i ? g.quadraticCurveTo(...p, ...mid) : g.moveTo(...mid); } g.closePath(); if (pad) { g.strokeStyle = c; g.lineWidth = pad * 2; g.stroke(); } g.fillStyle = c; g.fill(); }
-    }
-    // dunes, trees
-    for (const [kind, x, z, rx, rz] of BLOBS) for (let i = 0, n = Math.round(rx * rz * (kind === 'forest' ? 26 : 9) * k); i < n; i++) {
-      const a = rand() * 7, d = Math.sqrt(rand()) * .92; if (SIGHTS.some(([, sx, sz, q]) => Math.hypot(x + Math.cos(a) * rx * d - sx, z + Math.sin(a) * rz * d - sz) < q * .42)) continue; const px = X(x + Math.cos(a) * rx * d), pz = Z(z + Math.sin(a) * rz * d), u = S * .034 * k;
-      if (kind === 'forest') { g.fillStyle = 'rgba(28,62,26,.35)'; g.beginPath(); g.ellipse(px + u * .4, pz + u * .5, u, u * .45, 0, 0, 7); g.fill(); g.fillStyle = rand() < .5 ? '#3f7d3b' : '#356f38'; g.beginPath(); g.moveTo(px, pz - u * 1.9); g.lineTo(px + u, pz + u * .5); g.lineTo(px - u, pz + u * .5); g.fill(); }
-      if (kind === 'desert') { g.strokeStyle = 'rgba(166,118,48,.5)'; g.lineWidth = S * .009; g.beginPath(); g.arc(px, pz + u, u * 1.5, 3.7, 5.7); g.stroke(); }
-    }
-    // mountains, back to front
-    const peaks = []; for (const c of RANGES) for (let i = 0; i + 3 < c.length; i += 2) { const L = Math.hypot(c[i + 2] - c[i], c[i + 3] - c[i + 1]), n = Math.max(2, Math.round(L / (.15 * k))); for (let j = 0; j < n; j++) for (const o of [0, 1]) { if (o && rand() < .45) continue; const mx = c[i] + (c[i + 2] - c[i]) * j / n, mz = c[i + 1] + (c[i + 3] - c[i + 1]) * j / n; if (SIGHTS.some(([, sx, sz, q]) => Math.hypot(mx - sx, mz - sz) < q * .5)) continue; peaks.push([c[i] + (c[i + 2] - c[i]) * j / n + (rand() - .5) * .14 + o * .1, c[i + 1] + (c[i + 3] - c[i + 1]) * j / n + (rand() - .5) * .1 + o * .06, (.085 + rand() * .06) * k]); } }
-    for (const [x, z, u] of peaks.sort((a, b) => a[1] - b[1])) { const px = X(x), pz = Z(z), q = u * S;
-      g.fillStyle = 'rgba(40,40,20,.28)'; g.beginPath(); g.ellipse(px + q * .45, pz + q * .12, q * 1.1, q * .3, 0, 0, 7); g.fill();
-      g.fillStyle = '#b79b74'; g.beginPath(); g.moveTo(px, pz - q * 1.5); g.lineTo(px + q * .15, pz + q * .2); g.lineTo(px - q, pz + q * .1); g.fill(); g.fillStyle = '#7d6248'; g.beginPath(); g.moveTo(px, pz - q * 1.5); g.lineTo(px + q, pz + q * .1); g.lineTo(px + q * .15, pz + q * .2); g.fill();
-      g.fillStyle = '#fff'; g.beginPath(); g.moveTo(px, pz - q * 1.5); g.lineTo(px + q * .38, pz - q * .9); g.lineTo(px + q * .12, pz - q * 1.02); g.lineTo(px - q * .08, pz - q * .82); g.lineTo(px - q * .38, pz - q * .92); g.fill(); }
-    // beaches: a sandy rim just inside every coast
-    const l = landPath(S); g.save(); g.clip(l); g.lineJoin = 'round'; g.strokeStyle = 'rgba(240,222,170,.55)'; g.lineWidth = S * .11 * k; g.stroke(l); g.strokeStyle = '#f3e3b4'; g.lineWidth = S * .05 * k; g.stroke(l); g.restore();
-  }));
+  return painted('land', small ? 2560 : WRAP ? 5120 : 3072, '#7fb257', (g, S) => {
+    const k = WRAP ? 1 : 1.35, X = (x) => (x - BOUNDS.x0) * S, Z = (z) => (z - BOUNDS.z0) * S;
+    g.save(); g.strokeStyle = 'rgba(58,34,12,.38)'; g.lineWidth = S * .011 * k; g.setLineDash([S * .045 * k, S * .03 * k]); for (const l of BORDERS) { g.beginPath(); for (let i = 0; i < l.length; i += 2) g[i ? 'lineTo' : 'moveTo'](X(l[i]), Z(l[i + 1])); g.stroke(); } g.restore();
+    const l = landPath(S); g.save(); g.clip(l); g.lineJoin = 'round'; g.strokeStyle = 'rgba(250,232,184,.4)'; g.lineWidth = S * .07 * k; g.stroke(l); g.strokeStyle = '#f7e8bd'; g.lineWidth = S * .03 * k; g.stroke(l); g.restore();
+  });
 }
 // White ink drawings for the emptier stretches of ocean.
 const INKS = {
@@ -82,24 +57,25 @@ const INKS = {
 };
 
 function seaTexture() {
-  const w = WRAP ? 2600 : 1400, S = w / W, h = Math.round(H * S);
-  return tex(canvas(w, h, (g) => {
-    const deep = g.createRadialGradient(w * .5, h * .5, w * .1, w * .5, h * .5, w * .75); deep.addColorStop(0, '#0b4fa0'); deep.addColorStop(1, '#0d5cb2'); g.fillStyle = deep; g.fillRect(0, 0, w, h);
-    const land = landPath(S); seedN = 5;
-    // slow, dappled variation in the deep water
-    for (let i = 0; i < 260; i++) { const x = rand() * w, y = rand() * h, q = (.5 + rand() * 1.8) * S, a = g.createRadialGradient(x, y, 0, x, y, q), c = rand() < .5 ? '10,40,96' : '40,130,205'; a.addColorStop(0, `rgba(${c},.12)`); a.addColorStop(1, `rgba(${c},0)`); g.fillStyle = a; g.fillRect(x - q, y - q, q * 2, q * 2); }
+  return painted('sea', small ? 2048 : WRAP ? 3072 : 2048, '#1259ab', (g, S, w, h) => {
+    const land = landPath(S);
     // chart lines
     g.strokeStyle = 'rgba(255,255,255,.075)'; g.lineWidth = 2; const step = S * (WRAP ? 1.92 : 1.72); g.beginPath(); for (let x = step / 2; x < w; x += step) { g.moveTo(x, 0); g.lineTo(x, h); } for (let y = step / 2; y < h; y += step) { g.moveTo(0, y); g.lineTo(w, y); } g.stroke();
     g.save(); g.strokeStyle = 'rgba(255,255,255,.36)'; g.lineCap = g.lineJoin = 'round'; for (const [k, x, z, m] of INK) { g.save(); g.translate((x - BOUNDS.x0) * S, (z - BOUNDS.z0) * S); const q = S * .0105 * m; g.scale(q, q); g.lineWidth = 2.4; g.stroke(new Path2D(INKS[k])); g.restore(); } g.restore();
     g.lineJoin = 'round';
-    // shallows: one soft fade to bright water, then a thin line of surf (no hard rings, they read as hills)
-    for (let i = 14; i > 0; i--) { g.strokeStyle = 'rgba(64,178,226,.085)'; g.lineWidth = i * (WRAP ? .035 : .055) * S; g.stroke(land); }
-    g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = .075 * S; g.stroke(land);
+    // a soft glow of shallows, then a thin line of surf
+    for (let i = 10; i > 0; i--) { g.strokeStyle = 'rgba(96,200,232,.075)'; g.lineWidth = i * (WRAP ? .03 : .046) * S; g.stroke(land); }
+    g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = .05 * S; g.stroke(land);
     // compass rose
     g.save(); g.translate(w * COMPASS[0], h * COMPASS[1]); if (WRAP) g.scale(1.15, 1.15); g.fillStyle = 'rgba(255,255,255,.7)'; g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 3;
     g.beginPath(); g.arc(0, 0, 46, 0, 7); g.stroke();
     for (let i = 0; i < 8; i++) { g.beginPath(); const r = i % 2 ? 34 : 66; g.moveTo(0, -r); g.lineTo(8, -10); g.lineTo(-8, -10); g.fill(); g.rotate(Math.PI / 4); } g.restore();
-  }));
+  });
+}
+// Landmarks look like die-cut pieces: the picture with a cream edge and a soft shadow.
+function sticker(im) {
+  const cut = canvas(512, 512, (g) => { for (let i = 0; i < 20; i++) g.drawImage(im, 16 + Math.cos(i * Math.PI / 10) * 9, 16 + Math.sin(i * Math.PI / 10) * 9, 480, 480); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff8e4'; g.fillRect(0, 0, 512, 512); });
+  return tex(canvas(512, 512, (g) => { g.shadowColor = 'rgba(20,14,4,.55)'; g.shadowBlur = 12; g.shadowOffsetX = 5; g.shadowOffsetY = 7; g.drawImage(cut, 0, 0); g.shadowColor = 'transparent'; g.drawImage(im, 16, 16, 480, 480); }));
 }
 const glowTex = () => tex(canvas(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.25, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }));
 const ribbonTex = () => tex(canvas(4, 64, (g) => { const r = g.createLinearGradient(0, 0, 0, 64); r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(.5, 'rgba(255,255,255,.8)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 4, 64); }));
@@ -161,12 +137,12 @@ export class Board {
     this.table(S, flat);
     const ripple = tex(canvas(256, 256, (g) => { g.strokeStyle = 'rgba(220,242,255,.95)'; g.lineWidth = 2.6; g.lineCap = 'round'; for (let i = 0; i < 26; i++) { const x = (i * 97) % 256, y = (i * 61) % 256, w = 14 + (i * 13) % 26; for (const ox of [0, -256]) { g.beginPath(); g.moveTo(x + ox, y); g.quadraticCurveTo(x + ox + w / 4, y - 8, x + ox + w / 2, y); g.quadraticCurveTo(x + ox + w * .75, y - 8, x + ox + w, y); g.stroke(); } } }));
     ripple.wrapS = ripple.wrapT = THREE.RepeatWrapping; ripple.repeat.set(Math.round(W / 2.1), Math.round(H / 2.1)); this.ripple = ripple;
-    const rp = new THREE.Mesh(flat(W, H), new THREE.MeshBasicMaterial({ map: ripple, transparent: true, opacity: .34, depthWrite: false })); rp.position.set(CX, .012, CZ); S.add(rp);
+    const rp = new THREE.Mesh(flat(W, H), new THREE.MeshBasicMaterial({ map: ripple, transparent: true, opacity: .15, depthWrite: false })); rp.position.set(CX, .012, CZ); S.add(rp);
     const landMap = landTexture(), landTop = new THREE.MeshStandardMaterial({ map: landMap, roughness: .95 }), grass = new THREE.MeshStandardMaterial({ color: '#7fae5c', roughness: .95 }), sand = new THREE.MeshStandardMaterial({ color: '#efdcaa', roughness: 1 }), landSide = new THREE.MeshStandardMaterial({ color: '#d9bd84', roughness: 1 });
     landMap.repeat.set(1 / W, 1 / H); landMap.offset.set(-BOUNDS.x0 / W, BOUNDS.z1 / H);
     for (const p of LAND) {
       const s = new THREE.Shape(); smoothCoast(p).forEach(([x, z], i) => s[i ? 'lineTo' : 'moveTo'](x, -z));
-      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: .1, bevelEnabled: false }).rotateX(-Math.PI / 2), [landTop, landSide]); m.castShadow = m.receiveShadow = true; S.add(m);
+      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: .06, bevelEnabled: false }).rotateX(-Math.PI / 2), [landTop, landSide]); m.receiveShadow = true; S.add(m);
     }
 
     // route slots: one curved mesh per route
@@ -177,8 +153,8 @@ export class Board {
       const g = new THREE.Group(); g.add(...this.copies(r, m)); S.add(g); return g; });
     // landmarks: flat pictures lying just above the land, under the cables
     for (const [k, x, z, q] of [...SIGHTS].sort((a, b) => a[2] - b[2])) {
-      const im = new Image(), m = new THREE.Mesh(flat(q * 1.14, q * 1.14), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); m.visible = false; m.position.set(x, .108, z); S.add(m);
-      im.onload = () => { if (this.scene !== S) return; m.material.map = tex(canvas(256, 256, (g) => g.drawImage(im, 0, 0, 256, 256))); m.material.needsUpdate = true; m.visible = true; }; im.src = pictureURL(k, 256);
+      const im = new Image(), m = new THREE.Mesh(flat(q * 1.14, q * 1.14), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); m.visible = false; m.position.set(x, .07, z); S.add(m);
+      im.onload = () => { if (this.scene !== S) return; m.material.map = sticker(im); m.material.needsUpdate = true; m.visible = true; }; im.src = pictureURL(k, 480);
     }
     this.paintPlaces();
     const isle = new THREE.CylinderGeometry(.2, .23, .1, 11);
@@ -198,8 +174,8 @@ export class Board {
   paintPlaces() { // names painted on the chart
     if (this.places) { this.scene.remove(this.places); this.places.children.forEach((m) => m.material.map.dispose()); } const G = this.places = new THREE.Group(); this.scene.add(G);
     for (const p of PLACES) {
-      const cv = canvas(900, 110, (g) => { g.font = '400 84px Righteous, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = p.sea ? '#cfe9ff' : '#2c4a1c'; if (!p.sea) { g.strokeStyle = 'rgba(240,246,214,.28)'; g.lineWidth = 9; g.lineJoin = 'round'; g.strokeText(p.t, 450, 58); } g.fillText(p.t, 450, 58); });
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6 * p.s, .318 * p.s).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(cv), transparent: true, opacity: p.sea ? .55 : .78, depthWrite: false })); m.position.set(p.x, p.sea ? .02 : .104, p.z); G.add(m);
+      const cv = canvas(900, 110, (g) => { g.font = '400 76px Righteous, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; if ('letterSpacing' in g) g.letterSpacing = '5px'; if (!p.sea) { g.strokeStyle = 'rgba(255,248,222,.85)'; g.lineWidth = 12; g.strokeText(p.t, 450, 58); } g.fillStyle = p.sea ? '#d8eeff' : '#3a2a14'; g.fillText(p.t, 450, 58); });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6 * p.s, .318 * p.s).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(cv), transparent: true, opacity: p.sea ? .6 : .92, depthWrite: false })); m.position.set(p.x, p.sea ? .02 : .066, p.z); G.add(m);
     }
   }
   // A route that runs off the edge is drawn twice more, one board-width to each side, and trimmed at the frame.

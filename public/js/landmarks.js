@@ -1,5 +1,5 @@
 // Little poster-style pictures that stand on the land. Each is drawn on a 64 x 64 square with its feet near y = 58.
-const o = '#2a2118', sh = (rx = 24, x = 34) => `<ellipse cx="${x}" cy="58" rx="${rx}" ry="4.500" fill="#1b2a10" fill-opacity=".32"/>`;
+const o = '#2a2118', sh = () => ''; // the board adds the shadow
 const g = (s, w = 1.8) => `<g stroke="${o}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round">${s}</g>`;
 export const PICTURES = {
   liberty: sh(16) + g(`<path fill="#c9b48a" d="M20 58l2-13h20l2 13zM24 45l1-5h14l1 5z"/><path fill="#7fc4ad" d="M27 40c0-9-1-14 2-19h6c3 5 2 10 2 19z"/><path fill="#5fa890" d="M33 40c2-7 1-13 0-19h2c3 5 2 10 2 19z"/><path fill="#7fc4ad" d="M29 24l-9-3l1-4l10 3zM36 23l4-13l3 1l-3 13z"/><circle cx="32" cy="17" r="4" fill="#7fc4ad"/><path fill="none" d="M28 13l-3-4M30.500 12l-1.500-5M33.500 12l1-5M36 13l2-3"/><path fill="#ffb02e" d="M41.500 10q-3-4 0-8q4 4 0 8z"/>`),

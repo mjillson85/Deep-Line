@@ -20,6 +20,7 @@ To play with friends elsewhere, deploy it (render.yaml and Dockerfile are includ
 | shared/bots.js | Computer players. They only see what a human would |
 | shared/maps/ | Generated World and Atlantic maps. Edit tools/build-map.mjs, then `npm run map` |
 | server/ | Express and Socket.IO rooms, adapted from vegas-poker |
+| public/img/ | Terrain and sea floor pictures. Rebuild with tools/bake-terrain.py |
 | public/js/board.js | Three.js board, cable laying, camera |
 | public/js/main.js | Screens, cards, turn flow |
 | test/ | `npm test`: rules, 300 bot games, one full online game |
@@ -47,4 +48,4 @@ public/js/media.js is vegas-poker's camera code, unchanged. Video goes directly 
 ## Credits
 
 Room, server and camera code adapted from [vegas-poker](https://github.com/Guinnessstache/vegas-poker) by GuinnessStache (MIT).
-Coastlines from Natural Earth (public domain). Fonts: Jost and Righteous (SIL Open Font License).
+Coastlines, borders, rivers, lakes and land relief from Natural Earth, sea floor from NOAA's ETOPO1 (all public domain), baked onto each map by tools/bake-terrain.py. Fonts: Jost and Righteous (SIL Open Font License).
