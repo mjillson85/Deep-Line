@@ -1,0 +1,29 @@
+{
+  "name": "deep-line",
+  "version": "0.1.0",
+  "description": "A 3D route-building board game about rival undersea cable companies. Online rooms or solo against bots.",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/*.test.js",
+    "map": "node tools/build-map.mjs",
+    "solo": "node tools/build-solo.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1",
+    "three": "0.186.0"
+  },
+  "devDependencies": {
+    "@fontsource/jost": "^5.0.0",
+    "@fontsource/righteous": "^5.0.0",
+    "socket.io-client": "^4.8.4",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  }
+}

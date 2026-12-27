@@ -1,0 +1,106 @@
+// Computer companies. They only get the same view a human player gets.
+import { mapOf } from './maps.js';
+import { Game, COLORS, SHIP, ROUTE_POINTS, GUARD, MEND, connected, linePath } from './engine.js';
+
+export const BOT_NAMES = ['Halcyon Telegraph', 'Blue Marlin Cable', 'Nimbus Wire Co.', 'Fathom & Daughters', 'Pelican Union', 'Longshore Signal'];
+
+// Cheapest way to join two cities: own cable is free, taken routes are walls.
+// Hard bots also count what a path earns and how many turns it takes, not just its length.
+export const SMART = { turn: 1.2, worth: .3, keep: 1.1 };
+function plan(v, a, b, extra = new Set(), hard = false) {
+  const { ROUTES } = mapOf(v.map);
+  const dist = { [a]: 0 }, prev = {}, done = new Set(), n = v.players.length, seat = v.you.seat;
+  for (;;) {
+    let c = null; for (const k in dist) if (!done.has(k) && (c === null || dist[k] < dist[c])) c = k;
+    if (c === null) return null;
+    if (c === b) break;
+    done.add(c);
+    for (const r of ROUTES) {
+      if (r.a !== c && r.b !== c) continue;
+      const mine = v.owner[r.id] === seat;
+      if (!mine && Game.closed(r, v.owner, seat, n)) continue;
+      const have = r.color === '*' ? 0 : Math.min(r.len, v.you.hand[r.color] || 0);
+      const cost = mine ? (v.cut[r.id] ? .8 : 0) : extra.has(r.id) ? 0 : Math.max(.1, hard ? r.len + SMART.turn - ROUTE_POINTS[r.len] * SMART.worth - have * .2 : r.len + .35 - have * .12), o = r.a === c ? r.b : r.a;
+      if (!(o in dist) || dist[c] + cost < dist[o] - 1e-9) { dist[o] = dist[c] + cost; prev[o] = [c, r.id]; }
+    }
+  }
+  const need = []; for (let c = b; prev[c]; c = prev[c][0]) if (v.owner[prev[c][1]] !== seat) need.push(prev[c][1]);
+  return need;
+}
+const lens = (ids, ROUTES) => [...ids].reduce((t, id) => t + ROUTES[id].len, 0);
+
+function choose(v, min, hard) {
+  const { ROUTES, CONTRACTS } = mapOf(v.map);
+  const me = v.players[v.you.seat], base = new Set();
+  for (const c of v.you.contracts) if (!c.done) (plan(v, CONTRACTS[c.id].a, CONTRACTS[c.id].b, base, hard) || []).forEach((r) => base.add(r));
+  let best = null; const o = v.you.offer;
+  for (let m = 1; m < 1 << o.length; m++) {
+    const ids = o.filter((_, i) => m >> i & 1); if (ids.length < Math.min(min, o.length)) continue;
+    const set = new Set(base); let pts = 0;
+    for (const id of ids) { const c = CONTRACTS[id], p = plan(v, c.a, c.b, set, hard); if (!p) { pts -= c.pts; continue; } p.forEach((r) => set.add(r)); pts += c.pts; }
+    const room = me.cables - 3 - lens(set, ROUTES);
+    const val = pts - lens(set, ROUTES) * (hard ? SMART.keep : .55) + (room < 0 ? room * 4 : 0);
+    if (!best || val > best.val) best = { val, ids };
+  }
+  return { type: 'keep', ids: best.ids };
+}
+
+export function decide(v, level = 'medium', rnd = Math.random) {
+  const you = v.you, me = v.players[you.seat], { ROUTES, CONTRACTS } = mapOf(v.map);
+  if (you.offer) return choose(v, v.phase === 'setup' ? 2 : 1, level === 'hard');
+  if (you.mustPass) return { type: 'pass' };
+  const want = new Set(); let open = 0;
+  for (const c of you.contracts.filter((x) => !x.done).sort((a, b) => CONTRACTS[b.id].pts - CONTRACTS[a.id].pts)) {
+    const p = plan(v, CONTRACTS[c.id].a, CONTRACTS[c.id].b, want, level === 'hard');
+    if (p && lens(new Set([...want, ...p]), ROUTES) <= me.cables) { p.forEach((r) => want.add(r)); open++; }
+  }
+  // Trouble: guard or mend a cable only when a contract hangs on it, and only with a card the plan can spare.
+  if (v.troubleOn && level !== 'easy') {
+    const live = v.owner.map((o, i) => (v.cut[i] ? -1 : o)), joins = (ow) => you.contracts.filter((c) => connected(ow, you.seat, CONTRACTS[c.id].a, CONTRACTS[c.id].b, ROUTES)).reduce((t, c) => t + CONTRACTS[c.id].pts, 0);
+    const wants = {}; for (const id of want) if (ROUTES[id].color !== '*') wants[ROUTES[id].color] = (wants[ROUTES[id].color] || 0) + ROUTES[id].len;
+    const spare = (n) => COLORS.filter((c) => (you.hand[c] || 0) >= n).sort((a, b) => ((wants[a] || 0) - (you.hand[a] || 0)) - ((wants[b] || 0) - (you.hand[b] || 0)))[0];
+    const matters = (id) => { const a = live.slice(), b = live.slice(); a[id] = you.seat; b[id] = -1; return joins(a) > joins(b); }, t = v.trouble;
+    if (t && v.owner[t.route] === you.seat && matters(t.route)) { if (spare(GUARD)) return { type: 'defend', color: spare(GUARD) }; if (you.hand[SHIP]) return { type: 'defend', color: SHIP }; }
+    const lost = you.contracts.map((c) => CONTRACTS[c.id]).filter((c) => !connected(live, you.seat, c.a, c.b, ROUTES)).map((c) => linePath(v.owner, you.seat, c.a, c.b, ROUTES)).find(Boolean), broke = lost?.find((h) => v.cut[h.route])?.route;
+    if (broke !== undefined) { const c = spare(MEND); if (c) return { type: 'repair', route: broke, color: c }; if (you.hand[SHIP]) return { type: 'repair', route: broke, color: SHIP }; }
+  }
+  const free = (r) => !Game.closed(r, v.owner, you.seat, v.players.length) && r.len <= me.cables;
+  if (!v.drawn) {
+    const can = [...want].map((id) => ROUTES[id]).filter((r) => free(r) && Game.payments(r, you.hand).length);
+    // Bottlenecks first: long, single, coloured routes are the ones worth grabbing early.
+    can.sort((a, b) => urgency(b) - urgency(a));
+    const pick = can[0], sloppy = level === 'easy' && rnd() < .35;
+    if (pick && !sloppy) return pay(pick, you.hand, want, ROUTES);
+    const cards = me.cards, last = v.turnsLeft !== null;
+    if (!open || last) {
+      const any = ROUTES.filter((r) => free(r) && Game.payments(r, you.hand).length).sort((a, b) => ROUTE_POINTS[b.len] - ROUTE_POINTS[a.len]);
+      const leader = Math.min(...v.players.map((p) => p.cables));
+      if (!last && level === 'medium' && v.contractsLeft && me.cables >= 12 && leader > 9 && you.contracts.length < 5) return { type: 'offer' };
+      if (any[0] && (last || level === 'hard' || any[0].len >= 4 || cards > 9 || me.cables < 6)) return pay(any[0], you.hand, want, ROUTES);
+    }
+  }
+  // Which colours are still missing for the plan?
+  const need = Object.fromEntries(COLORS.map((c) => [c, 0]));
+  for (const id of want) { const r = ROUTES[id]; if (r.color !== '*') need[r.color] += r.len; }
+  for (const c of COLORS) need[c] = Math.max(0, need[c] - (you.hand[c] || 0));
+  const grey = [...want].some((id) => ROUTES[id].color === '*');
+  const top = COLORS.slice().sort((a, b) => (you.hand[b] || 0) - (you.hand[a] || 0))[0];
+  let slot = 'deck', best = v.deck ? .9 : -1;
+  v.market.forEach((c, i) => {
+    let s = c === SHIP ? (v.drawn ? -9 : level === 'easy' ? .5 : 1.6 + (Object.values(need).some((n) => n === 1) ? 1.5 : 0)) : need[c] ? 2 + Math.min(need[c], 4) * .2 : c === top && (grey || !open) ? 1.5 : .2;
+    if (level === 'easy') s += rnd();
+    if (s > best) { best = s; slot = i; }
+  });
+  if (best < 0) { // nothing worth taking: lay anything, else take any card, else pass or take contracts
+    const lay = !v.drawn && ROUTES.filter((r) => free(r) && Game.payments(r, you.hand).length).sort((a, b) => b.len - a.len)[0]; if (lay) return pay(lay, you.hand, want, ROUTES);
+    const i = v.market.findIndex((c) => !v.drawn || c !== SHIP); return i >= 0 ? { type: 'draw', slot: i } : { type: 'offer' };
+  }
+  return { type: 'draw', slot };
+}
+const urgency = (r) => r.len + (r.twin === null ? 2 : 0) + (r.color === '*' ? 0 : .5);
+function pay(r, hand, want, ROUTES) {
+  // On any-colour routes, spend the colour the rest of the plan needs least.
+  const need = {}; for (const id of want) if (id !== r.id && ROUTES[id].color !== '*') need[ROUTES[id].color] = (need[ROUTES[id].color] || 0) + ROUTES[id].len;
+  const o = Game.payments(r, hand).sort((a, b) => a.ships - b.ships || (need[a.color] || 0) - (need[b.color] || 0));
+  return { type: 'claim', route: r.id, color: o[0].color };
+}

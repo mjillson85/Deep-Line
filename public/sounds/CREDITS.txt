@@ -1,0 +1,4 @@
+Every sound here is mixed from recordings released under CC0 (public domain, no credit required). Thanks anyway to:
+- Kenney (kenney.nl): Casino Audio, Impact Sounds, RPG Audio
+- OpenGameArt contributors, collected in the npm package game-sound-effects: waves, wind, thunder, chains, splashes, gulls
+- SFX Kit by Wyzowl, from the npm package @fastmotion/sfx: drums, ratchet, win fanfare

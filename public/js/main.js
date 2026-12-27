@@ -1,0 +1,341 @@
+// Screens, cards and turn flow. The board draws the sea; the session decides what is true.
+import { Board } from './board.js';
+import { LocalSession, OnlineSession, store, PACE } from './session.js';
+import { PLAYER, CARD, TROUBLE } from './look.js';
+import { sound } from './sound.js';
+import { art, artSheet } from './art.js';
+import { captain, CAPTAINS } from './captains.js';
+import { mapOf } from '../../shared/maps.js';
+import { Game, GUARD, MEND, COLORS, SHIP, ROUTE_POINTS, LONGEST_BONUS, linePath } from '../../shared/engine.js';
+
+let M, ROUTES, CONTRACTS, CITY; // the map in play
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const name = (id) => CITY[id].name, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const sym = (c) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${CARD[c].path}"/></svg>`;
+const tint = (c) => `--b:${CARD[c].hex};--i:${CARD[c].ink}`;
+const X = '<button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+const face = (c) => `${art(c)}<i class="suit">${sym(c)}</i>`; // a card: its picture, and its symbol in the corner
+document.body.insertAdjacentHTML('afterbegin', artSheet() + '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="mini"></defs></svg>');
+// a contract's two ports on a thumbnail of the map
+const mini = (id) => { const k = CONTRACTS[id], a = CITY[k.a], b = CITY[k.b], B = M.BOUNDS, w = B.x1 - B.x0, h = B.z1 - B.z0, u = w / 46, far = M.wrap && Math.abs(a.x - b.x) > w * .62; return `<svg class="mini${M.wrap ? '' : ' sq'}" viewBox="${B.x0} ${B.z0} ${w} ${h}" aria-hidden="true"><use href="#mini-${M.id}"/>${far ? '' : `<path d="M${a.x} ${a.z}Q${(a.x + b.x) / 2} ${Math.min(a.z, b.z) - Math.abs(a.x - b.x) * .16} ${b.x} ${b.z}" fill="none" stroke="#ff5a3c" stroke-width="${u * .7}" stroke-dasharray="${u * 1.3} ${u * .9}" stroke-linecap="round"/>`}${[a, b].map((c) => `<circle cx="${c.x}" cy="${c.z}" r="${u * 1.35}" fill="#ff5a3c" stroke="#fff" stroke-width="${u * .55}"/>`).join('')}</svg>`; };
+
+let ses = null, v = null, seen = 0, arc = null, sheetKind = null, picks = new Set(), chat = [], sayTimer = 0, busySend = false, lastDraw = 0;
+const board = new Board($('sea'));
+function useMap(id) { if (M?.id === id) return; M = mapOf(id); ({ ROUTES, CONTRACTS, CITY } = M); if (!$(`mini-${id}`)) { const B = M.BOUNDS; $('mini').insertAdjacentHTML('beforeend', `<g id="mini-${id}"><rect x="${B.x0}" y="${B.z0}" width="${B.x1 - B.x0}" height="${B.z1 - B.z0}" fill="#1a5fae"/><path fill="#8dbb62" d="${M.LAND.map((p) => 'M' + p.join(' ') + 'z').join('')}"/></g>`); } board.load(id); fit(); }
+window.deepline = { board, get view() { return v; }, get session() { return ses; } }; // handy in the console
+
+/* ---------- small helpers ---------- */
+function say(text, kind = '', ms = 3600) { const s = $('say'); s.textContent = text; s.className = 'show ' + kind; clearTimeout(sayTimer); sayTimer = setTimeout(() => { s.className = ''; }, ms); }
+function sheet(kind, html, tall = false) { const s = $('sheet'), fresh = sheetKind !== kind; sheetKind = kind; s.className = tall ? 'tall' : ''; const y = s.scrollTop; s.innerHTML = html; s.hidden = false; s.scrollTop = fresh ? 0 : y; if (fresh) { s.focus({ preventScroll: true }); fit(); } }
+function closeSheet() { $('sheet').hidden = true; sheetKind = null; fit(); if (arc) { arc = null; marks(); } }
+const wide = matchMedia('(min-width:820px) and (min-aspect-ratio:23/20)');
+// Three layouts: stacked (phones), side (Atlantic on a PC) and pano (the world on a PC).
+const short = matchMedia('(max-height:500px)'); // a phone on its side
+const mode = () => (document.body.classList.contains('home') || !wide.matches ? '' : short.matches ? 'side' : M?.wrap ? 'pano' : 'side');
+function fit() {
+  const m = mode(), cl = document.body.classList; cl.toggle('side', m === 'side'); cl.toggle('pano', m === 'pano'); if (!m) { board.setInset(0, 0); return; }
+  cl.toggle('open', !$('sheet').hidden); const left = $('top').offsetWidth + 24, sheetW = m === 'pano' && !$('sheet').hidden ? $('sheet').offsetWidth + 20 : 0;
+  if (m === 'pano') board.setInset(left, sheetW, 0, $('dock').hidden ? 0 : $('dock').offsetHeight + 20); else board.setInset(left, $('dock').offsetWidth + 24 || 344);
+}
+addEventListener('resize', () => requestAnimationFrame(fit)); wide.addEventListener('change', fit);
+const covered = () => wide.matches ? 0 : Math.max(0, $('sea').getBoundingClientRect().bottom - $('sheet').getBoundingClientRect().top); // map hidden by the open sheet
+const myTurn = () => v?.you && v.phase === 'play' && v.turn === v.you.seat && !v.you.offer;
+const owned = () => new Set(v.you.contracts.map((c) => c.id));
+// Closing a panel in the lobby always lands back on the room, never on a bare map.
+function shut() { closeSheet(); if (ses?.online && ses.room && !ses.room.playing && !v) lobby(ses.room); }
+async function send(a) { if (busySend) return; busySend = true; const err = await ses.send(a).finally(() => { busySend = false; }); if (err) say(err, 'bad'); return err; }
+
+/* ---------- what everyone did ---------- */
+let deeds = []; // one entry per turn: { p, turn, text, route }
+function note1(e) {
+  const p = e.p, last = deeds.at(-1), c = e.color ? `${/^[aeiou]/.test(CARD[e.color].name) ? 'an' : 'a'} ${CARD[e.color].name} card` : 'a mystery card';
+  if (e.type === 'draw') { if (last?.draws === 1 && last.p === p) { last.draws = 2; last.text = last.text === 'Took a mystery card' && !e.color ? 'Took two mystery cards' : `${last.text} and ${c}`; } else deeds.push({ p, draws: e.color === SHIP ? 2 : 1, text: `Took ${c}` }); }
+  if (e.type === 'claim') { const r = ROUTES[e.route]; deeds.push({ p, route: r.id, text: `Laid ${name(r.a)} to ${name(r.b)}, +${ROUTE_POINTS[r.len]}` }); }
+  if (e.type === 'keep' && v.phase !== 'setup' && last?.offer) { last.offer = false; last.text = `Kept ${plural(e.n, 'new contract')}`; }
+  if (e.type === 'offer') deeds.push({ p, offer: true, text: 'Is choosing new contracts' });
+  if (TELL[e.type]) deeds.push({ p, route: e.route, text: { trouble: `${TROUBLE[e.kind]?.a} ${TROUBLE[e.kind]?.acts} ${leg(e.route)}`, strike: `${TROUBLE[e.kind]?.a} ${TROUBLE[e.kind]?.hit} ${leg(e.route)}`, defend: `Protected ${leg(e.route)}`, repair: `Repaired ${leg(e.route)}` }[e.type], own: e.type === 'trouble' || e.type === 'strike' });
+  if (e.type === 'pass') deeds.push({ p, text: 'Passed' });
+  if (deeds.length > 60) deeds.shift();
+}
+const TELL = { trouble: 1, strike: 1, defend: 1, repair: 1 }, leg = (id) => `${name(ROUTES[id].a)} to ${name(ROUTES[id].b)}`;
+const who = (seat) => (seat === v.you?.seat ? 'You' : esc(v.players[seat].name));
+const entry = (h) => `<${h.route === undefined ? 'div' : `button data-goto="${h.route}"`} class="did" style="--c:${PLAYER[h.p]}"><b>${h.own ? `${h.p === v.you?.seat ? 'Your' : `${who(h.p)}'s`} cable` : who(h.p)}</b> ${h.text}</${h.route === undefined ? 'div' : 'button'}>`;
+// everything since your own last turn
+function sinceMine() { let i = deeds.length; const me = v.you?.seat; while (i > 0 && deeds[i - 1].p === me) i--; const end = i; while (i > 0 && deeds[i - 1].p !== me) i--; return deeds.slice(i, end); }
+function historySheet() { sheet('history', `${X}<h2>What happened</h2><p>Newest first. Tap a cable to see it.</p>${deeds.length ? deeds.slice().reverse().map(entry).join('') : '<p>Nobody has moved yet.</p>'}`); }
+// a card slides from the table to whoever took it
+function fly(from, e) {
+  const to = e.p === v.you?.seat ? $('hand') : document.querySelectorAll('.plate')[e.p]; if (!from || !to || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const b = to.getBoundingClientRect(), d = document.createElement('div'); d.className = 'card flying' + (e.color ? '' : ' pile'); if (e.color) { d.style.cssText = tint(e.color); d.innerHTML = face(e.color); } else d.innerHTML = art('back');
+  Object.assign(d.style, { left: from.left + 'px', top: from.top + 'px', width: Math.min(from.width, 130) + 'px', height: from.height + 'px' }); document.body.append(d);
+  const ms = (PACE[store.get('deepline.pace')] || PACE.normal)[1] * .75;
+  d.animate([{ transform: 'none' }, { transform: 'translateY(-14px) scale(1.12)', offset: .25 }, { transform: `translate(${b.left + b.width / 2 - from.left - from.width / 2}px,${b.top + b.height / 2 - from.top - from.height / 2}px) scale(.45)`, opacity: .5 }], { duration: Math.max(300, ms), easing: 'ease-in-out' }).onfinish = () => d.remove();
+}
+
+/* ---------- state in ---------- */
+const hooks = {
+  busy: () => board.busy,
+  view(next) {
+    const first = !v || next.events.length === 0 || (v.events.at(-1)?.seq || 0) > (next.events.at(-1)?.seq || 0), prev = v; useMap(next.map); v = next;
+    const news = first && prev === null ? [] : v.events.filter((e) => e.seq > seen); seen = v.events.at(-1)?.seq || 0;
+    board.sync(v.owner, news.filter((e) => e.type === 'claim').map((e) => e.route));
+    board.setTrouble(v.trouble, v.cut, news.find((e) => e.type === 'strike'));
+    if (ses?.demo) return;
+    if (first) deeds = []; (first ? v.events : news).forEach(note1);
+    const takes = news.filter((e) => e.type === 'draw').map((e) => [document.querySelector(`[data-draw="${e.slot}"]`)?.getBoundingClientRect(), e]);
+    const mineNow = v.phase === 'play' && v.you && v.turn === v.you.seat; if (mineNow && !first && !(prev.phase === 'play' && prev.turn === v.you.seat)) setTimeout(() => sound('turn'), 500);
+    if (prev && !first && v.phase === 'play' && v.turnsLeft === null) for (const q of v.players) if (q.cables <= 7 && q.cables > 2 && prev.players[q.seat].cables > 7) setTimeout(() => say(`${q.seat === v.you?.seat ? 'You are' : q.name + ' is'} down to ${q.cables} cable. The end is close.`, 'bad', 5500), 2600);
+    render(); news.forEach(tell); takes.forEach(([from, e]) => fly(from, e));
+    if (prev?.you && v.you && v.phase !== 'over') for (const c of v.you.contracts) if (c.done && prev.you.contracts.some((o) => o.id === c.id && !o.done)) {
+      const k = CONTRACTS[c.id]; say(`${name(k.a)} to ${name(k.b)} is live. Somebody over there just said hello.`, 'good', 5000); setTimeout(() => sound('live'), 1300);
+      setTimeout(() => board.burst(linePath(v.owner.map((o, i) => (v.cut[i] ? -1 : o)), v.you.seat, k.a, k.b, ROUTES), PLAYER[v.you.seat]), 1700);
+    }
+    if (v.you?.offer) { if (sheetKind !== 'offer') { picks = new Set(); offerSheet(); } } else if (sheetKind === 'offer') closeSheet();
+    if (sheetKind === 'route' || sheetKind === 'routes') closeSheet();
+    if (v.phase === 'over' && prev?.phase !== 'over') setTimeout(() => { if (v?.phase === 'over') { board.home(); results(); sound('win'); } }, first ? 0 : 2200);
+  },
+  room(r) {
+    if (['chat', 'menu', 'rules', 'player', 'history', 'leave'].includes(sheetKind)) { plates(); return; } // don't pull a panel out from under someone
+    if (!r.playing && v?.phase !== 'over') lobby(r); else if (sheetKind === 'lobby') { if (r.playing) closeSheet(); else lobby(r); } plates(); },
+  chat(l, reset) { if (reset) chat = []; chat.push(...l); if (chat.length > 100) chat = chat.slice(-100); const m = l.at(-1); if (!reset && m && sheetKind !== 'chat') say(m.system ? m.text : `${m.name}: ${m.text}`); if (sheetKind === 'chat') chatSheet(); },
+  faces, level(pid, l) { document.querySelector(`.plate[data-pid="${CSS.escape(pid || '')}"]`)?.classList.toggle('talk', l > .15); },
+  gone(t, keep) { ses?.close(); if (!keep && location.search) window.history.replaceState(null, '', location.pathname); toTitle(); say(t); $('start').insertAdjacentHTML('afterbegin', `<p role="alert">${esc(t)}</p>`); },
+  lost() { say('Connection lost. Trying to get back in.', 'bad', 60000); }, back() { say('Back online.', 'good'); },
+};
+function tell(e) {
+  const p = v.players[e.p], me = e.p === v.you?.seat;
+  if (e.type === 'claim') { const r = ROUTES[e.route], ab = `${name(r.a)} to ${name(r.b)}`; sound('lay', { far: !me }); say(me ? `${ab}: +${ROUTE_POINTS[r.len]}. Cable's down, try not to trip over it.` : `${p.name} took ${ab}.`); }
+  if (e.type === 'draw') sound('card', { far: !me }); if (e.type === 'offer') sound('paper', { far: !me });
+  if (e.type === 'trouble') { const t = TROUBLE[e.kind]; sound(e.kind, { far: !me }); say(me ? `${t.a} ${t.acts} your ${leg(e.route)} cable. Protect it on your next turn, or mend it later.` : `${t.a} ${t.acts} ${p.name}'s ${leg(e.route)} cable.`, me ? 'bad' : '', 5500); }
+  if (e.type === 'strike') { sound('cut', { far: !me }); say(`${TROUBLE[e.kind].a} ${TROUBLE[e.kind].hit} ${me ? 'your' : p.name + "'s"} ${leg(e.route)} cable.${me ? ' It carries nothing until you mend it.' : ''}`, me ? 'bad' : '', 5500); }
+  if (e.type === 'defend' || e.type === 'repair') sound(e.type === 'defend' ? 'guard' : 'mend', { far: !me });
+  if (e.type === 'defend') say(`${me ? 'You' : p.name} drove off the ${TROUBLE[e.kind]?.name || 'trouble'}.`, me ? 'good' : ''); if (e.type === 'repair') say(`${me ? 'You' : p.name} mended ${leg(e.route)}.`, me ? 'good' : '');
+  if (e.type === 'offer' && !me) say(`${p.name} is reading new contracts.`);
+  if (e.type === 'final') say(`${me ? 'You are' : p.name + ' is'} nearly out of cable. One more turn each, then I'm going to bed.`, 'bad', 6000);
+  if (e.type === 'start') sound('shuffle');
+  if (e.type === 'start') say(me ? 'You go first.' : `${p.name} goes first.`);
+}
+
+/* ---------- drawing the table ---------- */
+function render() {
+  document.body.className = ses?.online ? 'online' : ''; $('dock').hidden = false; plates(); marks(); fit();
+  const on = myTurn(), d = v.drawn, y = v.you, st = $('status');
+  $('market').className = on ? '' : 'wait'; $('draw').className = on ? 'on' : '';
+  $('market').innerHTML = [0, 1, 2, 3, 4].map((i) => { const c = v.market[i]; return c ? `<button class="card" data-draw="${i}" style="${tint(c)}" aria-label="Take ${CARD[c].name}" ${!on || (d && c === SHIP) ? 'disabled' : ''}>${face(c)}</button>` : '<span></span>'; }).join('')
+    + `<button class="card pile" data-draw="deck" ${on && v.deck ? '' : 'disabled'}>${art('back')}<b>Mystery<small>${v.deck} left</small></b></button>`
+    + `<button class="card pile" data-do="offer" ${on && !d && v.contractsLeft ? '' : 'disabled'}>${art('post')}<b>Contracts<small>${v.contractsLeft} left</small></b></button>`;
+  if (!y) { $('alerts').innerHTML = ''; st.textContent = 'You are watching this game.'; $('hand').innerHTML = ''; $('ownT').textContent = ''; $('drawT').textContent = 'Cards on the table'; $('lay').hidden = $('mine').hidden = true; fit(); return; }
+  const old = $('hand').dataset, now = [...COLORS, SHIP];
+  const held = now.reduce((t, c) => t + (y.hand[c] || 0), 0);
+  $('drawT').innerHTML = !on ? 'Cards on the table' : d ? 'Take <b>one more</b>' : 'Take cards <small>pick 2</small>'; $('ownT').innerHTML = `Your hand <small>${plural(held, 'card')}</small>`;
+  // Only what you hold, as little stacks: three reds are one red card with a 3 on it.
+  $('hand').innerHTML = now.filter((c) => y.hand[c]).map((c) => { const n = y.hand[c]; return `<div class="chip ${n > (old['c' + now.indexOf(c)] ?? n) ? 'bump' : ''}" data-n="${Math.min(n, 3)}" style="${tint(c)}" role="img" aria-label="You have ${n} ${CARD[c].name}">${face(c)}<b>${n}</b></div>`; }).join('') || '<p>No cards yet. Take some from the table.</p>';
+  now.forEach((c, i) => { old['c' + i] = y.hand[c] || 0; });
+  const can = on && !d ? ready() : []; board.setReady(can);
+  // Trouble that needs you, always in sight.
+  const care = [...(v.trouble && v.owner[v.trouble.route] === y.seat ? [[v.trouble.route, 'Protect', TROUBLE[v.trouble.kind].path]] : []), ...ROUTES.filter((r) => v.cut[r.id] && v.owner[r.id] === y.seat).map((r) => [r.id, 'Mend', 'M5 3l7 6 7-6 2 2-6 7 6 7-2 2-7-6-7 6-2-2 6-7-6-7z'])];
+  $('alerts').innerHTML = v.phase === 'play' ? care.map(([id, what, path]) => `<button data-goto="${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><b>${what}</b> ${leg(id)}</button>`).join('') : '';
+  $('mine').hidden = false; $('mine').innerHTML = `Contracts<br>${y.contracts.filter((c) => c.done).length} of ${y.contracts.length} done`;
+  $('lay').hidden = !can.length; $('lay').innerHTML = `Can lay<br>${plural(can.length, 'route')}`;
+  $('recap').innerHTML = `<h3>${on ? 'Since your last turn' : 'What happened'}</h3>${(on ? sinceMine() : deeds.slice(-5)).slice().reverse().map(entry).join('') || '<p>Nobody has moved yet.</p>'}<button data-do="history">Show everything</button>`;
+  st.innerHTML = v.phase === 'over' ? '<button class="go" data-do="results">Final scores</button>' : y.offer ? '<i>Pick the contracts you want to keep</i>' : v.phase === 'setup' ? 'Waiting for the others to choose contracts' : !on ? doing() : y.mustPass ? '<button class="go" data-do="pass">No moves left: pass</button>'
+    : d ? '<i>Take one more card</i>' : `<i>${v.turnsLeft !== null ? 'Your last turn!' : 'Your turn.'}</i> ${can.length ? 'Tap a route or take a card' : 'Take a card'}`;
+}
+// Say what a rival is doing right now, or what they just did.
+function doing() { const p = v.players[v.turn], h = deeds.at(-1); return `<span class="now" style="--c:${PLAYER[p.seat]}">${esc(p.name)}</span> ${h && h.p === p.seat && (v.drawn || h.offer) ? h.text.toLowerCase().replace(/^is /, 'is ') : 'is up'}`; }
+function ready() { const y = v.you, me = v.players[y.seat]; return ROUTES.filter((r) => !Game.closed(r, v.owner, y.seat, v.players.length) && r.len <= me.cables && Game.payments(r, y.hand).length).map((r) => r.id); }
+// One framed portrait per company: their camera if it's on, otherwise their captain.
+const icon = { cam: '<svg viewBox="0 0 24 24"><path d="M3 7h12v10H3zM15 11l6-4v10l-6-4"/></svg>', mic: '<svg viewBox="0 0 24 24"><path d="M9 4h6v9H9zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg>' };
+let plateKey = '';
+function people() { // who gets a portrait: the players, or whoever is seated while the room fills up
+  if (v) return v.players.map((p) => ({ pid: p.id, seat: p.seat, name: p.name, face: p.face, me: p.seat === v.you?.seat, p }));
+  return (ses?.room?.members || []).filter((m) => m.seated).slice(0, 5).map((m, i) => ({ pid: m.pid, seat: i, name: m.name, face: m.face, me: m.pid === ses.pid }));
+}
+function plates() {
+  if (ses?.demo) return; const list = people(), box = $('plates'), key = JSON.stringify([!!ses?.online, list.map((x) => [x.pid, x.me, x.face])]);
+  document.body.classList.toggle('online', !!ses?.online);
+  if (key !== plateKey) {
+    box.style.setProperty('--n', list.length); box.classList.toggle('many', list.length > 3);
+    plateKey = key; for (const f of ses?.media?.peers.values() || []) if (f.video) ses.media.videoHost.append(f.video);
+    box.innerHTML = list.map((x) => `<div class="plate" data-pid="${esc(x.pid)}" style="--c:${PLAYER[x.seat]}"><button class="face" data-plate="${x.seat}" aria-label="About ${esc(x.name)}">${captain(x.face ?? x.seat)}</button>${x.me && ses?.online ? `<div class="mine"><button data-do="cam" aria-label="Camera">${icon.cam}</button><button data-do="mic" aria-label="Microphone">${icon.mic}</button></div>` : ''}<button class="tag" data-plate="${x.seat}"><strong></strong><b></b><span></span></button></div>`).join('');
+  }
+  for (const x of list) {
+    const el = box.querySelector(`[data-pid="${CSS.escape(x.pid)}"]`), m = ses?.room?.members.find((k) => k.pid === x.pid), off = ses?.online && m && !m.connected, on = v?.phase === 'play' && v.turn === x.seat;
+    el.classList.toggle('on', on); el.classList.toggle('off', !!off);
+    el.querySelector('strong').textContent = x.p ? x.p.score : ''; el.querySelector('b').textContent = x.me ? 'You' : x.name; el.querySelector('span').textContent = off ? 'reconnecting' : x.p ? `${x.p.cables} cable${x.p.line ? `, line ${x.p.line}` : ''}` : 'ready';
+    const top = v ? Math.max(...v.players.map((q) => q.line || 0)) : 0; el.classList.toggle('longest', !!top && x.p?.line === top); el.classList.toggle('low', v?.phase === 'play' && x.p?.cables <= 7);
+    if (on && box.scrollWidth > box.clientWidth + 4) box.scrollLeft = el.offsetLeft - box.offsetLeft - 40;
+  }
+  faces();
+}
+function faces() {
+  const md = ses?.media; if (!md) return;
+  for (const el of document.querySelectorAll('.plate')) {
+    const pid = el.dataset.pid, me = pid === ses.pid, slot = el.querySelector('.face'), m = ses.room?.members.find((k) => k.pid === pid); let vid = null;
+    if (me) { if (md.camOn && ses.self) { vid = ses.selfVid ||= Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, className: 'me' }); if (vid.srcObject !== ses.self) vid.srcObject = ses.self; } } else if (m?.media?.cam) vid = md.videoMap().get(pid) || null;
+    const had = slot.querySelector('video'); if (had && had !== vid) (had.className === 'me' ? had.remove() : md.videoHost.append(had));
+    if (vid && vid.parentNode !== slot) { slot.append(vid); vid.play().catch(() => {}); }
+    el.classList.toggle('live', !!vid); el.classList.toggle('hush', md.isMuted(pid));
+    if (me) { el.querySelector('[data-do=cam]')?.classList.toggle('lit', md.camOn); el.querySelector('[data-do=mic]')?.classList.toggle('lit', md.micOn); }
+  }
+  for (const p of md.peers.values()) if (p.video && !p.video.isConnected) md.videoHost.append(p.video); // keep hearing people whose picture isn't shown
+}
+async function media(kind) {
+  const md = ses.media, cam = kind === 'cam';
+  if (md.local && (cam ? md.local.getVideoTracks() : md.local.getAudioTracks()).length) { cam ? md.toggleCam() : md.toggleMic(); faces(); return; }
+  try { await md.start({ video: cam || md.camOn, audio: true }); if (cam && !md.camOn) say('No camera found, so just your voice is on.', 'bad'); }
+  catch (e) { say(e?.name === 'NotAllowedError' ? 'Your browser blocked the camera or microphone. Allow it for this site, then try again.' : e?.message || 'Could not start the camera.', 'bad', 7000); }
+  faces();
+}
+function playerSheet(seat) {
+  const x = people().find((k) => k.seat === seat); if (!x) return; const md = ses.media, m = ses.room?.members.find((k) => k.pid === x.pid);
+  sheet('player', `${X}<h2 style="padding-right:48px">${x.me ? 'You' : esc(x.name)}</h2>${x.p ? `<p>${plural(x.p.cards, 'card')} in hand, ${plural(x.p.contracts, 'contract')}, ${x.p.cables} cable left, ${plural(x.p.score, 'point')}.</p>` : ''}${md && !x.me && m && !m.bot ? `<div class="row"><button class="alt" data-block="muted" data-who="${esc(x.pid)}" data-seat="${seat}">${md.isMuted(x.pid) ? 'Unmute' : 'Mute'}</button><button class="alt" data-block="hidden" data-who="${esc(x.pid)}" data-seat="${seat}">${md.isHidden(x.pid) ? 'Show camera' : 'Hide camera'}</button></div><p>This only changes what you see and hear.</p>` : ''}`);
+}
+function marks() {
+  const open = new Set(), done = new Set(); if (!v?.you) { board.mark(open, done); return; }
+  for (const c of v.you.contracts) { const k = CONTRACTS[c.id]; (c.done ? done : open).add(k.a).add(k.b); }
+  board.mark(open, done, arc === null ? [] : [].concat(arc).map((id) => [CONTRACTS[id].a, CONTRACTS[id].b]));
+}
+
+/* ---------- sheets ---------- */
+const ticket = (id, cls = '', attr = '', note = '') => { const k = CONTRACTS[id]; return `<button class="ticket has ${cls}" ${attr}>${mini(id)}<span>${name(k.a)} to ${name(k.b)}</span><small>${note}</small><b>${cls.includes('miss') ? '−' : ''}${k.pts}</b></button>`; };
+function gap(id) { // cable still needed, by the shortest open way
+  const k = CONTRACTS[id], y = v.you, dist = { [k.a]: 0 }, q = new Set([k.a]);
+  while (q.size) { const c = [...q].sort((a, b) => dist[a] - dist[b])[0]; q.delete(c); for (const r of ROUTES) if (r.a === c || r.b === c) { const mine = v.owner[r.id] === y.seat; if (!mine && Game.closed(r, v.owner, y.seat, v.players.length)) continue; const o = r.a === c ? r.b : r.a, n = dist[c] + (mine ? 0 : r.len); if (n < (dist[o] ?? 1e9)) { dist[o] = n; q.add(o); } } }
+  return dist[k.b];
+}
+const note = (id) => { const g = gap(id); return g === undefined ? 'No way through any more' : g ? `At least ${g} more cable` : 'Connected'; };
+function offerSheet() {
+  const min = v.phase === 'setup' ? 2 : 1, o = v.you.offer;
+  sheet('offer', `<h2>${v.phase === 'setup' ? 'Choose your contracts' : 'New contracts'}</h2><p>Keep at least ${min}. Connect both cities to earn the points, or lose them if you don't.</p>${o.map((id) => ticket(id, picks.has(id) ? 'sel' : '', `data-pick="${id}" aria-pressed="${picks.has(id)}"`, note(id))).join('')}<button class="go" data-do="keep" ${picks.size < Math.min(min, o.length) ? 'disabled' : ''}>${picks.size ? `Keep ${picks.size}` : 'Tap the ones to keep'}</button>`);
+}
+function mineSheet() {
+  const l = v.you.contracts.slice().sort((a, b) => a.done - b.done);
+  sheet('mine', `${X}<h2>Your contracts</h2><p>Tap one to see it on the map.</p>${l.map((c) => ticket(c.id, c.done ? 'done' : '', `data-find="${c.id}"`, c.done ? 'Live' : note(c.id))).join('')}`);
+}
+function routeSheet(id) {
+  const r = ROUTES[id], y = v.you, who = v.owner[id], me = y && v.players[y.seat];
+  let body; const kind = r.color === '*' ? 'any one color' : CARD[r.color].name;
+  if (who >= 0) {
+    body = `<p>Owned by ${who === y?.seat ? 'you' : esc(v.players[who].name)}.</p>`; const cut = v.cut[id], risk = v.trouble?.route === id;
+    if (cut) body += `<p><b>This cable is cut.</b> It keeps its route points, but it doesn't count for contracts or the longest line until it's mended.</p>`; else if (risk) body += `<p><b>${TROUBLE[v.trouble.kind].a} ${TROUBLE[v.trouble.kind].acts} this cable.</b> It strikes at the end of the round.</p>`;
+    if ((cut || risk) && who === y?.seat) {
+      const opts = cut ? [...COLORS.filter((c) => (y.hand[c] || 0) >= MEND).map((c) => Array(MEND).fill(c)), ...(y.hand[SHIP] ? [[SHIP]] : [])] : [...COLORS.filter((c) => (y.hand[c] || 0) >= GUARD).map((c) => Array(GUARD).fill(c)), ...(y.hand[SHIP] ? [[SHIP]] : [])];
+      body += !myTurn() ? '<p>You can deal with it on your turn. It won\'t use the turn up.</p>' : opts.length ? `<p>${cut ? `Mend it with 1 repair ship or ${MEND} matching cards.` : `Protect it with 1 repair ship or ${GUARD} matching cards.`} This doesn't use up your turn.</p>${opts.map((o) => `<button class="payment" data-care="${cut ? 'repair' : 'defend'}" data-route="${id}" data-color="${o[0]}">${o.map((c) => `<i style="${tint(c)}">${art(c)}${sym(c)}</i>`).join('')}<span>${cut ? 'Mend' : 'Protect'}</span></button>`).join('')}` : `<p>${cut ? `You need 1 repair ship or ${MEND} matching cards to mend it.` : `You need 1 repair ship or ${GUARD} matching cards to protect it.`}</p>`;
+    }
+  }
+  else {
+    const shut = y && Game.closed(r, v.owner, y.seat, v.players.length), pays = y ? Game.payments(r, y.hand) : [];
+    body = `<p>Needs ${plural(r.len, 'card')} of ${kind}. Worth ${plural(ROUTE_POINTS[r.len], 'point')}.</p>`;
+    if (shut) body += `<p><b>${shut}.</b></p>`; else if (!y) body += '';
+    else if (r.len > me.cables) body += '<p><b>You don\'t have enough cable left.</b></p>';
+    else if (!pays.length) { const best = r.color === '*' ? Math.max(...COLORS.map((c) => y.hand[c] || 0)) : y.hand[r.color] || 0; body += `<p><b>You need ${plural(r.len - best - (y.hand[SHIP] || 0), 'more card')}.</b> Repair ships count as any color.</p>`; }
+    else if (!myTurn() || v.drawn) body += '<p><b>You have the cards. Lay it at the start of your turn.</b></p>';
+    else body += pays.map((p) => `<button class="payment" data-pay="${p.color}" data-route="${id}">${[...Array(p.cards).fill(p.color), ...Array(p.ships).fill(SHIP)].map((c) => `<i style="${tint(c)}">${art(c)}${sym(c)}</i>`).join('')}<span>Lay cable</span></button>`).join('');
+  }
+  sheet('route', `${X}<h2 style="padding-right:48px">${name(r.a)} to ${name(r.b)}</h2>${body}`);
+}
+function routesSheet() {
+  const l = ready().map((id) => ROUTES[id]).sort((a, b) => b.len - a.len);
+  sheet('routes', `${X}<h2>Routes you can lay now</h2>${l.map((r) => `<button class="ticket" data-goto="${r.id}"><span>${name(r.a)} to ${name(r.b)}</span><small>${r.len} ${r.color === '*' ? 'of any one color' : CARD[r.color].name}</small><b>${ROUTE_POINTS[r.len]}</b></button>`).join('')}`);
+}
+function results() {
+  const mine = v.you && v.results.find((r) => r.seat === v.you.seat), top = v.players[v.results[0].seat], tied = v.results.filter((r) => r.win);
+  sheet('results', `${X}<h2 style="padding-right:48px">${tied.length > 1 ? `${tied.map((r) => who(r.seat)).join(' and ')} share the win` : top.seat === v.you?.seat ? M.wrap ? 'You rule the seven seas' : 'You own the Atlantic' : `${esc(top.name)} wins`}</h2>${v.results.map((r) => `<div class="score" style="--c:${PLAYER[r.seat]}"><b>${r.seat === v.you?.seat ? 'You' : esc(v.players[r.seat].name)}</b><small>Cable ${r.routes}, contracts +${r.won} −${r.lost}${r.bonus ? `, longest line +${r.bonus}` : ''}</small><strong>${r.total}</strong></div>`).join('')}
+  ${mine ? `<h3>Your contracts</h3>${mine.contracts.map((c) => ticket(c.id, c.done ? 'done' : 'miss', `data-find="${c.id}"`, c.done ? 'Delivered' : 'Never connected')).join('')}` : ''}<div class="row"><button class="go" data-do="again">Play again</button><button class="alt" data-do="quit">Main menu</button></div>`, true);
+}
+const rules = () => `<ol><li><b>Goal:</b> the most points. You get them by laying cable and finishing contracts.</li>
+<li><b>Start:</b> you get 6 cards and 3 contracts. Keep at least 2 contracts. Whoever plays later gets a card or two extra.</li>
+<li><b>On your turn, pick one:</b> take cards, lay a route, or take contracts.</li>
+<li><b>Take cards:</b> take 2, face-up or mystery. A face-up repair ship is the only card you take that turn.</li>
+<li><b>Lay a route:</b> pay one card per section, all in the route's color. Grey routes take any one color. Repair ships count as any color.</li>
+<li><b>Route points:</b> ${ROUTE_POINTS.slice(1).join(', ')} for lengths 1 to 6.</li>
+<li><b>Side-by-side routes:</b> you can own only one of the pair. With 2 or 3 players, the other one closes.</li>
+<li><b>Contracts:</b> join the two cities with your own cable to earn the number shown. If you never do, you lose that number. They count at the end.</li>
+<li><b>Take contracts:</b> draw 3 and keep at least 1. You can't give one back.</li>
+<li><b>The end:</b> everyone starts with ${M.cables} cable (28 on the Atlantic map). When someone has 2 or less left, every player gets one more turn, including them.</li>
+<li><b>Bonus:</b> the longest unbroken line earns ${LONGEST_BONUS}. If it's a tie, everyone tied gets it.</li>
+<li><b>Trouble at sea:</b> sharks, storms and anchors go after cables that are already laid. You get a full round of warning. On your turn, protect the cable with a repair ship or ${GUARD} matching cards, or take the risk and mend it afterwards with a repair ship or ${MEND}. Neither uses up your turn. Whoever is in last place is left alone. A cut cable doesn't count for contracts or the longest line.</li>
+<li><b>No move?</b> Pass. If everyone passes in a row, the game ends.</li></ol><p>On the world map, lines that run off one side come back on the other. Drag to move the map, pinch or scroll to zoom. Orange cities still need connecting.</p>`;
+function menuSheet() { sheet('menu', `${X}<h2>Deep Line</h2><div class="row"><button class="alt" data-do="rules">How to play</button><button class="alt" data-do="history">What happened</button>${ses.online ? '' : `<button class="alt" data-do="pace">Rivals play: ${store.get('deepline.pace') || 'normal'}</button>`}<button class="alt" data-do="sound">Effects: ${sound.on ? 'on' : 'off'}</button><button class="alt" data-do="sea">Ocean sound: ${sound.sea ? 'on' : 'off'}</button>${ses.online ? '<button class="alt" data-do="chat">Chat</button>' : ''}<button class="alt" data-do="leave">${ses.online ? 'Leave room' : 'Main menu'}</button></div>${ses.online ? `<div class="row"><span class="code">${esc(ses.room.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>` : '<p>Your game is saved in this browser as you play.</p>'}`); }
+function chatSheet() { const old = $('chatText')?.value || '', had = document.activeElement?.id === 'chatText'; sheet('chat', `${X}<h2>Chat</h2><div id="chatLog">${chat.map((m) => `<p>${m.system ? `<i>${esc(m.text)}</i>` : `<b>${esc(m.name)}</b> ${esc(m.text)}`}</p>`).join('')}</div><form id="chatForm"><input id="chatText" maxlength="240" placeholder="Say something" aria-label="Message" autocomplete="off"></form>`); $('chatText').value = old; $('chatLog').scrollTop = 1e6; if (had) $('chatText').focus(); }
+function lobby(r) {
+  const host = r.hostPid === ses.pid, seats = r.members.filter((m) => m.seated);
+  document.body.className = 'online'; $('dock').hidden = !v; useMap(r.settings.map); if (!v) { board.sync(ROUTES.map(() => -1)); board.setTrouble(null, []); } plates(); fit();
+  sheet('lobby', `<h2>Your room</h2><div class="row"><span class="code" style="user-select:text;-webkit-user-select:text">${esc(r.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>${r.members.map((m) => `<div class="who">${esc(m.name)} <small>${[m.pid === ses.pid && 'you', m.pid === r.hostPid && 'host', m.bot && m.bot + ' bot', !m.connected && 'away', !m.seated && 'watching'].filter(Boolean).join(', ')}</small>${host && m.pid !== ses.pid ? `<button data-kick="${esc(m.pid)}" aria-label="Remove ${esc(m.name)}">Remove</button>` : ''}</div>`).join('')}
+  ${host ? `<div class="opts">${radios('rmap', 'Map', [['world', 'World'], ['atlantic', 'Atlantic, quick']], r.settings.map)}${radios('rtrouble', 'Trouble', [['1', 'On'], ['0', 'Off']], r.settings.trouble ? '1' : '0')}</div>` : `<p>${r.settings.map === 'world' ? 'World map' : 'Atlantic map'}, trouble at sea ${r.settings.trouble ? 'on' : 'off'}.</p>`}
+  ${host ? `<div class="row"><button class="alt" data-do="bot" ${seats.length > 4 ? 'disabled' : ''}>Add a bot</button><button class="go" data-do="begin" ${r.members.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p>Waiting for the host to start.</p>'}<button class="alt" data-do="quit">Leave</button>`, true);
+}
+
+/* ---------- title ---------- */
+const myFace = () => +(store.get('deepline.face') ?? 1);
+const facePick = () => `<div class="faces" role="group" aria-label="Your captain">${CAPTAINS.map((c, i) => `<button data-face="${i}" aria-pressed="${i === myFace()}" aria-label="${c.name}">${captain(i)}</button>`).join('')}</div>`;
+function radios(id, label, opts, val) { return `<fieldset><legend>${label}</legend>${opts.map(([k, t]) => `<label><input type="radio" name="${id}" id="${id}-${k}" value="${k}" ${String(val) === String(k) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>`; }
+function toTitle() {
+  ses?.close(); v = null; seen = 0; arc = null; plateKey = ''; closeSheet(); $('dock').hidden = false; document.body.className = 'home'; useMap(store.get('deepline.map') || (wide.matches ? 'world' : 'atlantic')); board.setReady([]); board.mark(new Set(), new Set()); fit();
+  const pick = store.get('deepline.map') || (wide.matches ? 'world' : 'atlantic');
+  ses = new LocalSession({ rivals: 3, demo: true, map: pick }, hooks); ses.begin(); board.home();
+  const old = LocalSession.saved(), code = window.io && new URLSearchParams(location.search).get('room');
+  $('start').innerHTML = facePick() + (code ? `<input id="nick" maxlength="18" placeholder="Your name" aria-label="Your name" value="${esc(store.get('deepline.name') || '')}"><button class="go" data-do="join" data-code="${esc(code)}">Join room ${esc(code)}</button><button class="alt" data-do="solo">Play solo instead</button>`
+    : `${old ? '<button class="go" data-do="resume">Continue your game</button>' : ''}${window.io ? '<button class="go" data-do="online">Play online with friends</button>' : ''}${radios('map', 'Map', [['world', 'World'], ['atlantic', 'Atlantic, quick']], pick)}${radios('rivals', 'Rivals', [[1, 1], [2, 2], [3, 3], [4, 4]], store.get('deepline.rivals') || 2)}${radios('level', 'Skill', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], store.get('deepline.level') || 'medium')}<div class="two"><button class="${old || window.io ? 'alt' : 'go'}" data-do="new">${old ? 'New game' : window.io ? 'Play solo' : 'Play'}</button><button class="alt" data-do="rules">How to play</button></div>`);
+}
+function startLocal(o) { ses?.close(); v = null; seen = 0; closeSheet(); $('hand').removeAttribute('style'); useMap(o.resume ? o.resume.state.map : o.map); board.sync(ROUTES.map(() => -1)); $('dock').hidden = false; document.body.className = ''; ses = new LocalSession(o, hooks); requestAnimationFrame(() => board.home()); ses.begin(); }
+async function goOnline(code) {
+  const nick = $('nick').value.trim(); if (!nick) { $('nick').focus(); return; } store.set('deepline.name', nick);
+  ses?.close(); v = null; seen = 0; plateKey = ''; useMap('world'); board.sync(ROUTES.map(() => -1)); board.setTrouble(null, []); ses = new OnlineSession(hooks); const err = await ses.enter(nick, code, myFace()); if (err) hooks.gone(err); else window.history.replaceState(null, '', `?room=${ses.code}`); // so a reload can get straight back in
+}
+function onlineSheet() { sheet('online', `${X}<h2>Play online</h2><input id="nick" maxlength="18" placeholder="Your name" aria-label="Your name" value="${esc(store.get('deepline.name') || '')}"><button class="go" data-do="create">Make a room</button><form class="row" id="joinForm"><input id="code" maxlength="5" placeholder="Room code" aria-label="Room code" autocapitalize="characters" autocomplete="off"><button class="alt">Join a room</button></form>`); }
+
+/* ---------- input ---------- */
+const val = (n, d) => document.querySelector(`input[name=${n}]:checked`)?.value || d;
+const DO = {
+  history: historySheet, pace: () => { const k = Object.keys(PACE), n = k[(k.indexOf(store.get('deepline.pace') || 'normal') + 1) % k.length]; store.set('deepline.pace', n); menuSheet(); },
+  cam: () => media('cam'), mic: () => media('mic'),
+  close: shut,
+  leave: () => { if (ses.online && v && v.phase !== 'over' && v.you) sheet('leave', `${X}<h2 style="padding-right:48px">Leave this game?</h2><p>A bot will run your company so the others can finish. You can come back and take over again with the same link or code.</p><div class="row"><button class="go" data-do="quit">Leave</button><button class="alt" data-do="close">Stay</button></div>`); else DO.quit(); }, offer: () => send({ type: 'offer' }), pass: () => send({ type: 'pass' }), results, rules: () => sheet('rules', `${X}<h2>How to play</h2>${rules()}`, true), chat: chatSheet,
+  keep: () => { arc = null; send({ type: 'keep', ids: [...picks] }).then((e) => e || board.home()); }, sound: () => { sound.toggle(); sound('tap'); menuSheet(); }, sea: () => { sound.toggleSea(); menuSheet(); }, quit: () => { if (location.search) window.history.replaceState(null, '', location.pathname); toTitle(); },
+  resume: () => startLocal({ resume: LocalSession.saved() }), solo: () => { window.history.replaceState(null, '', location.pathname); toTitle(); },
+  new: () => { const rivals = +val('rivals', 2), level = val('level', 'medium'); store.set('deepline.rivals', rivals); store.set('deepline.level', level); startLocal({ rivals, level, face: myFace(), map: M.id, trouble: M.id === 'world' }); },
+  again: () => { if (ses.online) { closeSheet(); if (ses.room.hostPid === ses.pid) lobby(ses.room); else say('Waiting for the host to start another game.'); } else startLocal({ rivals: v.players.length - 1, level: ses.level, face: myFace(), map: v.map, trouble: v.troubleOn }); },
+  online: onlineSheet, create: () => goOnline(), join: (b) => goOnline(b.dataset.code), bot: () => ses.ask('addBot', { level: 'medium' }).then((r) => r.ok || say(r.error, 'bad')), begin: () => ses.ask('start').then((r) => r.ok || say(r.error, 'bad')),
+  copy: async (b) => { const u = `${location.origin}/?room=${ses.room.code}`; try { await navigator.clipboard.writeText(u); b.textContent = 'Copied'; } catch { b.textContent = u; } },
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if (d.do) DO[d.do]?.(b);
+  else if (d.draw) { const t = performance.now(); if (t - lastDraw < 450) return; lastDraw = t; send({ type: 'draw', slot: d.draw === 'deck' ? 'deck' : +d.draw }); } // a double-click must not take a second, unseen card
+  else if (d.pick) { const id = +d.pick; sound('paper'); picks.has(id) ? picks.delete(id) : picks.add(id); arc = [id]; marks(); offerSheet(); board.focus([CONTRACTS[id].a, CONTRACTS[id].b], covered()); }
+  else if (d.find) { const id = +d.find; closeSheet(); arc = [id]; marks(); board.focus([CONTRACTS[id].a, CONTRACTS[id].b]); }
+  else if (d.goto) { const r = ROUTES[+d.goto]; routeSheet(r.id); board.focus([r.a, r.b], covered()); }
+  else if (d.pay) { closeSheet(); send({ type: 'claim', route: +d.route, color: d.pay }); }
+  else if (d.care) { closeSheet(); send({ type: d.care, route: +d.route, color: d.color }); }
+  else if (d.kick) ses.ask('kick', { pid: d.kick });
+  else if (d.face) { store.set('deepline.face', d.face); sound('tap'); document.querySelectorAll('[data-face]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.face === d.face)); }
+  else if (d.plate) playerSheet(+d.plate);
+  else if (d.block) { const on = d.block === 'muted' ? ses.media.isMuted(d.who) : ses.media.isHidden(d.who); ses.media.setBlocked(d.who, { [d.block]: !on }); faces(); playerSheet(+d.seat); }
+  else if (b.id === 'menu') menuSheet(); else if (b.id === 'whole') board.home(false, true); else if (b.id === 'mine') mineSheet(); else if (b.id === 'lay') routesSheet();
+});
+document.addEventListener('change', (e) => {
+  const t = e.target; if (t.name === 'map') { store.set('deepline.map', t.value); const keep = [val('rivals'), val('level')]; store.set('deepline.rivals', keep[0]); store.set('deepline.level', keep[1]); toTitle(); }
+  if (t.name === 'rmap') ses.ask('settings', { map: t.value }); if (t.name === 'rtrouble') ses.ask('settings', { trouble: t.value === '1' });
+});
+document.addEventListener('pointerdown', () => ses?.media?.unlockPlayback(), { passive: true });
+document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'joinForm') goOnline($('code').value.trim().toUpperCase()); if (e.target.id === 'chatForm') { const t = $('chatText').value.trim(); if (t) ses.ask('chat', { text: t }); $('chatText').value = ''; } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !['offer', 'lobby', null].includes(sheetKind)) shut(); });
+board.onRoute = (id) => { if (!v || ses.demo || sheetKind === 'offer' || sheetKind === 'lobby') return; if (id === null) { closeSheet(); if (arc) { arc = null; marks(); } return; } routeSheet(id); };
+
+/* ---------- turn clock, online only ---------- */
+let warned = 0;
+setInterval(() => {
+  const c = $('clock'), left = ses?.online && ses.deadline && v && v.phase !== 'over' ? Math.max(0, Math.ceil((ses.deadline - Date.now()) / 1000)) : null; c.hidden = left === null; if (left === null) return;
+  c.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; c.classList.toggle('hot', left <= 20);
+  if (left <= 20 && warned !== ses.deadline && (myTurn() || v.you?.offer)) { warned = ses.deadline; sound('turn'); say('20 seconds left. After that the first mate moves for you.', 'bad', 6000); }
+}, 500);
+
+/* ---------- go ---------- */
+// The board's labels are painted once, so the typeface has to be in first.
+Promise.race([Promise.all([document.fonts.load('600 30px Jost'), document.fonts.load('400 84px Righteous')]), new Promise((r) => setTimeout(r, 1500))]).then(() => { board.relabel(); fit(); });
+const boot = (d) => { toTitle(); if (d?.playing && LocalSession.saved()) DO.resume(); };
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ playing: !!ses && !ses.demo && !ses.online }));
+hot?.ready ? hot.ready(boot) : boot(hot?.data);

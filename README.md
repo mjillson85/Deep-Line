@@ -1,0 +1,50 @@
+# Deep Line
+
+A 3D route-building board game about rival undersea cable companies. 2 to 5 players, online or solo against bots.
+
+## Run it
+
+Needs Node 18 or newer.
+
+    npm install
+    npm start
+
+Open http://localhost:3000. The console also prints an address for other devices on the same Wi-Fi.
+To play with friends elsewhere, deploy it (render.yaml and Dockerfile are included), then use "Play online" and share the invite link.
+
+## Layout
+
+| Path | What it does |
+| --- | --- |
+| shared/engine.js | All the rules. Runs on the server and in the browser |
+| shared/bots.js | Computer players. They only see what a human would |
+| shared/maps/ | Generated World and Atlantic maps. Edit tools/build-map.mjs, then `npm run map` |
+| server/ | Express and Socket.IO rooms, adapted from vegas-poker |
+| public/js/board.js | Three.js board, cable laying, camera |
+| public/js/main.js | Screens, cards, turn flow |
+| test/ | `npm test`: rules, 300 bot games, one full online game |
+
+`npm run solo` writes dist-solo/, a version with no server that plays against bots only.
+
+## Two maps
+
+World is the main game, made for PCs: 47 ports, 32 cable each, and lines that run off one edge and back on the other. Atlantic is the quick one, and the default on phones: 32 ports, 28 cable each. In an online room the host picks the map, and whether there is trouble at sea.
+
+Trouble: one shark, storm or anchor at a time goes after a cable that is already laid. It is announced a full round before it strikes, and targets rotate, and whoever is alone in last place is left out of it. Protecting costs 1 repair ship or 2 matching cards; mending costs 1 repair ship or 3 matching cards. Neither uses up a turn.
+
+## Balance
+
+Rules review, December 2026: route scoring flattened to 1, 2, 4, 6, 8, 10 and contracts pay 1.5 points per cable of their shortest path, so finishing contracts beats grabbing long routes. Later players start with extra cards. If everyone passes in a row the game ends.
+
+## Cameras
+
+In an online room, press the camera or microphone button on your own portrait. Tap someone else's portrait to mute or hide them, just for you.
+public/js/media.js is vegas-poker's camera code, unchanged. Video goes directly between players, up to 480x360.
+
+- Browsers only allow cameras on HTTPS or localhost. Friends joining by a plain http://192.168... address can play but not turn a camera on.
+- Some strict networks need a relay. Set TURN_URL, TURN_USERNAME and TURN_CREDENTIAL (see render.yaml).
+
+## Credits
+
+Room, server and camera code adapted from [vegas-poker](https://github.com/Guinnessstache/vegas-poker) by GuinnessStache (MIT).
+Coastlines from Natural Earth (public domain). Fonts: Jost and Righteous (SIL Open Font License).

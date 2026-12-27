@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Game, SHIP, longestLine as longest0, connected as connected0 } from '../shared/engine.js';
+import { decide } from '../shared/bots.js';
+import { MAPS } from '../shared/maps.js';
+const { ROUTES, cables: CABLES } = MAPS.atlantic, longestLine = (o, s) => longest0(o, s, ROUTES);
+
+const mk = (n, seed = 1) => new Game(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i })), seed);
+const begin = (g) => { for (const p of g.s.players) assert.equal(g.act(p.id, { type: 'keep', ids: p.offer.slice(0, 2) }), null); return g; };
+const total = (g) => g.s.deck.length + g.s.discard.length + g.s.market.length + g.s.players.reduce((t, p) => t + Object.values(p.hand).reduce((a, b) => a + b, 0), 0);
+
+for (const M of Object.values(MAPS)) {
+  test(`${M.name}: every port reachable, contracts real`, () => {
+    const all = M.ROUTES.map(() => 0);
+    for (const c of M.CITIES) assert.ok(connected0(all, 0, M.CITIES[0].id, c.id, M.ROUTES), c.name);
+    for (const c of M.CONTRACTS) assert.ok(c.a !== c.b && c.pts >= 3 && c.pts < 40);
+  });
+  test(`${M.name}: no cable or ship ever crosses land`, () => {
+    const inside = (x, z) => M.LAND.some((p) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; });
+    const W = M.wrap, { x0, x1 } = M.BOUNDS, home = (x) => (W ? (x < x0 ? x + W : x > x1 ? x - W : x) : x);
+    assert.ok(inside(M.CITY.nyc.x - .6, M.CITY.nyc.z) && inside(M.CITY.dak.x + .6, M.CITY.dak.z), 'the land is really there');
+    for (const r of M.ROUTES) for (let i = 0; i + 3 < r.path.length; i += 2) for (let t = 0; t < 1; t += .2) {
+      const x = home(r.path[i] + (r.path[i + 2] - r.path[i]) * t), z = r.path[i + 1] + (r.path[i + 3] - r.path[i + 1]) * t;
+      if ([r.a, r.b].some((c) => (M.CITY[c].gate || M.CITY[c].isle) && Math.hypot(M.CITY[c].x - x, M.CITY[c].z - z) < .18)) continue; // under the marker of a canal or strait
+      assert.ok(!inside(x, z), `${M.CITY[r.a].name} to ${M.CITY[r.b].name} crosses land`);
+    }
+  });
+}
+test('setup needs two contracts, then play begins', () => {
+  const g = mk(3); const p = g.s.players[0];
+  assert.match(g.act('p0', { type: 'keep', ids: p.offer.slice(0, 1) }), /at least 2/);
+  begin(g); assert.equal(g.s.phase, 'play');
+});
+test('turn order, two draws, face-up ship costs both', () => {
+  const g = begin(mk(2)); const id = g.current.id, other = g.s.players.find((p) => p.id !== id).id;
+  assert.equal(g.act(other, { type: 'draw', slot: 'deck' }), 'Not your turn');
+  assert.equal(g.act(id, { type: 'draw', slot: 'deck' }), null); assert.equal(g.current.id, id);
+  g.s.market[0] = SHIP;
+  assert.match(g.act(id, { type: 'draw', slot: 0 }), /whole draw/);
+  assert.equal(g.act(id, { type: 'draw', slot: 'deck' }), null); assert.equal(g.current.id, other);
+  assert.equal(g.act(other, { type: 'draw', slot: 0 }), null); assert.equal(g.current.id, id);
+});
+test('claiming spends cards, cable and scores; twins close with few players', () => {
+  const g = begin(mk(2)); const r = ROUTES.find((x) => x.twin !== null && x.color !== '*'); const p = g.current;
+  p.hand = { [r.color]: r.len };
+  assert.equal(g.act(p.id, { type: 'claim', route: r.id, color: r.color }), null);
+  assert.equal(p.cables, CABLES - r.len); assert.equal(p.hand[r.color], 0); assert.ok(p.score > 0);
+  const q = g.current; q.hand = { [SHIP]: 9 };
+  assert.match(g.act(q.id, { type: 'claim', route: r.id, color: SHIP }), /taken/);
+  assert.match(g.act(q.id, { type: 'claim', route: r.twin, color: SHIP }), /twin/);
+});
+test('payments spend the fewest ships', () => {
+  assert.deepEqual(Game.payments({ color: 'R', len: 3 }, { R: 2, [SHIP]: 3 }), [{ color: 'R', cards: 2, ships: 1 }, { color: SHIP, cards: 0, ships: 3 }]);
+  assert.deepEqual(Game.payments({ color: 'R', len: 3 }, { G: 5 }), []);
+});
+test('longest line walks a loop without reusing cable', () => {
+  const o = ROUTES.map(() => -1); let sum = 0;
+  for (const [a, b] of [['azo', 'can'], ['azo', 'lis'], ['lis', 'cas'], ['cas', 'can']]) { const r = ROUTES.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a)); o[r.id] = 0; sum += r.len; }
+  assert.equal(longestLine(o, 0), sum);
+});
+test('a view never leaks other hands or contracts', () => {
+  const g = begin(mk(3)); g.act(g.current.id, { type: 'draw', slot: 'deck' });
+  const v = g.view('p0'); const s = JSON.stringify({ ...v, you: null });
+  assert.ok(!s.includes('"hand"')); assert.ok(!s.includes('"offer":[')); assert.equal(typeof v.players[1].contracts, 'number');
+  assert.ok(!('color' in v.events.at(-1)));
+});
+test('later players start with extra cards', () => { const g = mk(5, 9), n = g.s.players.map((p) => Object.values(p.hand).reduce((a, b) => a + b, 0)); assert.deepEqual([0, 1, 2, 3, 4].map((i) => n[(g.s.turn + i) % 5]), [6, 7, 7, 8, 8]); });
+test('the game ends when nobody can move, even with contracts left', () => {
+  const g = begin(mk(3)); g.s.deck = []; g.s.discard = []; g.s.market = []; for (const p of g.s.players) p.hand = {}; assert.ok(g.s.contracts.length);
+  for (let i = 0; i < 3; i++) { assert.equal(g.view(g.current.id).you.mustPass, true); assert.equal(g.act(g.current.id, { type: 'pass' }), null); }
+  assert.equal(g.s.phase, 'over');
+});
+test('trouble warns for a full round, then cuts; defending and repairing work and are free', () => {
+  let seen = 0;
+  for (let seed = 1; seed < 40 && seen < 6; seed++) {
+    const g = new Game([0, 1, 2].map((i) => ({ id: 'p' + i, name: 'P' })), seed, { map: 'world', trouble: true }); let steps = 0;
+    while (g.s.phase !== 'over' && !g.s.trouble && steps++ < 900) { const p = g.s.players.find((q) => q.offer) || g.current; assert.equal(g.act(p.id, decide(g.view(p.id), 'easy')), null); }
+    if (!g.s.trouble) continue; seen++;
+    const t = { ...g.s.trouble }, seat = g.s.owner[t.route], copy = Game.load(JSON.parse(JSON.stringify(g.s)));
+    let had = false; while (g.s.trouble && g.s.phase !== 'over') { if (g.s.turn === seat) had = true; const id = g.current.id; g.s.players.forEach((p) => { p.hand.R = 5; }); g.act(id, { type: 'draw', slot: 'deck' }); if (g.current.id === id) g.act(id, { type: 'draw', slot: 'deck' }); }
+    assert.ok(had, 'the owner got a turn first'); assert.equal(g.s.cut[t.route], true); assert.equal(g.live[t.route], -1);
+    while (g.s.turn !== seat) { const id = g.current.id; g.act(id, { type: 'draw', slot: 'deck' }); if (g.current.id === id) g.act(id, { type: 'draw', slot: 'deck' }); }
+    g.current.hand.G = 3; assert.equal(g.act(g.current.id, { type: 'repair', route: t.route, color: 'G' }), null); assert.equal(g.s.cut[t.route], false); assert.equal(g.s.turn, seat, 'repairing is free');
+    copy.s.turn = seat; copy.s.players[seat].hand.G = 2; assert.equal(copy.act(copy.current.id, { type: 'defend', color: 'G' }), null); assert.equal(copy.s.trouble, null); assert.equal(copy.s.turn, seat);
+  }
+  assert.ok(seen >= 6);
+});
+test('hundreds of bot games finish, legally, with no cards lost', () => {
+  for (const [map, trouble, cards] of [['atlantic', false, 108], ['atlantic', true, 108], ['world', false, 144], ['world', true, 144]]) for (let i = 0; i < 100; i++) {
+    const n = 2 + i % 4, g = new Game(Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: '' })), i * 7919 + 3, { map, trouble }); let steps = 0;
+    while (g.s.phase !== 'over') {
+      const p = g.s.players.find((q) => q.offer) || g.current, a = decide(g.view(p.id), ['easy', 'medium', 'hard'][p.seat % 3], () => g.rand()), err = g.act(p.id, a);
+      assert.equal(err, null, `${err} ${JSON.stringify(a)} ${map} game ${i}`); assert.equal(total(g), cards); assert.ok(++steps < 2500, 'endless game ' + i);
+      if (steps % 40 === 0) g.s = JSON.parse(JSON.stringify(g.s)); // survives a save
+    }
+  }
+});
