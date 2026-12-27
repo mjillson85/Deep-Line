@@ -37,5 +37,5 @@ export const PICTURES = {
 };
 for (const k in PICTURES) PICTURES[k] = PICTURES[k].replace(/(\.\d*?[1-9])0+(?=[^\d])/g, '$1');
 // These have a painted picture in img/sights; the rest are still drawn here.
-export const PAINTED = new Set('liberty bridge eiffel bigben taj pyramids lion moose'.split(' '));
+export const PAINTED = new Set('liberty bridge eiffel bigben taj pyramids lion moose bison cactus igloo temple ruins toucan llama basil'.split(' '));
 export const pictureURL = (k, px) => PAINTED.has(k) ? new URL(`../img/sights/${k}.webp`, import.meta.url).href : 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="-1 -1 66 66" fill="none">${PICTURES[k]}</svg>`);
