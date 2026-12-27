@@ -154,7 +154,7 @@ export class Board {
       const g = new THREE.Group(); g.add(...this.copies(r, m)); S.add(g); return g; });
     // landmarks: flat pictures lying just above the land, under the cables
     for (const [k, x, z, q] of [...SIGHTS].sort((a, b) => a[2] - b[2])) {
-      const im = new Image(), m = new THREE.Mesh(flat(q * 1.36, q * 1.36), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); m.visible = false; m.position.set(x, .07, z); S.add(m);
+      const im = new Image(), m = new THREE.Mesh(flat(q * 1.06, q * 1.06), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); m.visible = false; m.position.set(x, .07, z); S.add(m);
       im.onload = () => { if (this.scene !== S) return; m.material.map = sticker(im); m.material.needsUpdate = true; m.visible = true; }; im.src = pictureURL(k);
     }
     this.paintPlaces();
