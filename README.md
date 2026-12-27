@@ -55,4 +55,5 @@ public/js/media.js is vegas-poker's camera code, unchanged. Video goes directly 
 ## Credits
 
 Room, server and camera code adapted from [vegas-poker](https://github.com/Guinnessstache/vegas-poker) by GuinnessStache (MIT).
+Landmark paintings generated with Gemini by Matt; the sheets are in art/ and tools/cut-landmarks.py cuts them out.
 Coastlines, borders, rivers, lakes and land relief from Natural Earth, sea floor from NOAA's ETOPO1 (all public domain), baked onto each map by tools/bake-terrain.py. Fonts: Jost and Righteous (SIL Open Font License).
