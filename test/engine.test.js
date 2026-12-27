@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, SHIP, longestLine as longest0, connected as connected0 } from '../shared/engine.js';
+import { Game, SHIP, DRAW, longestLine as longest0, connected as connected0 } from '../shared/engine.js';
 import { decide } from '../shared/bots.js';
 import { MAPS } from '../shared/maps.js';
 const { ROUTES, cables: CABLES } = MAPS.atlantic, longestLine = (o, s) => longest0(o, s, ROUTES);
@@ -31,14 +31,14 @@ test('setup needs two contracts, then play begins', () => {
   assert.match(g.act('p0', { type: 'keep', ids: p.offer.slice(0, 1) }), /at least 2/);
   begin(g); assert.equal(g.s.phase, 'play');
 });
-test('turn order, two draws, face-up ship costs both', () => {
+test('turn order, three draws, and repair ships never lie face up', () => {
   const g = begin(mk(2)); const id = g.current.id, other = g.s.players.find((p) => p.id !== id).id;
-  assert.equal(g.act(other, { type: 'draw', slot: 'deck' }), 'Not your turn');
-  assert.equal(g.act(id, { type: 'draw', slot: 'deck' }), null); assert.equal(g.current.id, id);
-  g.s.market[0] = SHIP;
-  assert.match(g.act(id, { type: 'draw', slot: 0 }), /whole draw/);
-  assert.equal(g.act(id, { type: 'draw', slot: 'deck' }), null); assert.equal(g.current.id, other);
-  assert.equal(g.act(other, { type: 'draw', slot: 0 }), null); assert.equal(g.current.id, id);
+  assert.equal(DRAW, 3); assert.equal(g.act(other, { type: 'draw', slot: 'deck' }), 'Not your turn');
+  assert.equal(g.act(id, { type: 'draw', slot: 'deck' }), null); assert.equal(g.act(id, { type: 'draw', slot: 0 }), null); assert.equal(g.current.id, id);
+  assert.match(g.act(id, { type: 'claim', route: 0, color: 'R' }), /Finish taking/);
+  assert.equal(g.act(id, { type: 'draw', slot: 4 }), null); assert.equal(g.current.id, other);
+  for (let i = 0; i < 60; i++) { const p = g.current.id; assert.equal(g.act(p, { type: 'draw', slot: i % 5 }), null); assert.ok(!g.s.market.includes(SHIP)); assert.equal(g.s.market.length, 5); }
+  assert.equal(total(g), 108); assert.equal(g.s.deck.concat(g.s.discard, ...g.s.players.map((p) => Array(p.hand[SHIP] || 0).fill(SHIP))).filter((c) => c === SHIP).length, 12);
 });
 test('claiming spends cards, cable and scores; twins close with few players', () => {
   const g = begin(mk(2)); const r = ROUTES.find((x) => x.twin !== null && x.color !== '*'); const p = g.current;
@@ -70,20 +70,39 @@ test('the game ends when nobody can move, even with contracts left', () => {
   for (let i = 0; i < 3; i++) { assert.equal(g.view(g.current.id).you.mustPass, true); assert.equal(g.act(g.current.id, { type: 'pass' }), null); }
   assert.equal(g.s.phase, 'over');
 });
-test('trouble warns for a full round, then cuts; defending and repairing work and are free', () => {
-  let seen = 0;
-  for (let seed = 1; seed < 40 && seen < 6; seed++) {
-    const g = new Game([0, 1, 2].map((i) => ({ id: 'p' + i, name: 'P' })), seed, { map: 'world', trouble: true }); let steps = 0;
-    while (g.s.phase !== 'over' && !g.s.trouble && steps++ < 900) { const p = g.s.players.find((q) => q.offer) || g.current; assert.equal(g.act(p.id, decide(g.view(p.id), 'easy')), null); }
-    if (!g.s.trouble) continue; seen++;
-    const t = { ...g.s.trouble }, seat = g.s.owner[t.route], copy = Game.load(JSON.parse(JSON.stringify(g.s)));
-    let had = false; while (g.s.trouble && g.s.phase !== 'over') { if (g.s.turn === seat) had = true; const id = g.current.id; g.s.players.forEach((p) => { p.hand.R = 5; }); g.act(id, { type: 'draw', slot: 'deck' }); if (g.current.id === id) g.act(id, { type: 'draw', slot: 'deck' }); }
-    assert.ok(had, 'the owner got a turn first'); assert.equal(g.s.cut[t.route], true); assert.equal(g.live[t.route], -1);
-    while (g.s.turn !== seat) { const id = g.current.id; g.act(id, { type: 'draw', slot: 'deck' }); if (g.current.id === id) g.act(id, { type: 'draw', slot: 'deck' }); }
-    g.current.hand.G = 3; assert.equal(g.act(g.current.id, { type: 'repair', route: t.route, color: 'G' }), null); assert.equal(g.s.cut[t.route], false); assert.equal(g.s.turn, seat, 'repairing is free');
-    copy.s.turn = seat; copy.s.players[seat].hand.G = 2; assert.equal(copy.act(copy.current.id, { type: 'defend', color: 'G' }), null); assert.equal(copy.s.trouble, null); assert.equal(copy.s.turn, seat);
+test('last place aims the trouble; it warns for a full round, then cuts; defending and repairing are free', () => {
+  const two = (g) => { const id = g.current.id; for (let i = 0; i < DRAW && g.current.id === id && g.s.phase === 'play'; i++) g.act(id, { type: 'draw', slot: 'deck' }); };
+  for (let seed = 1; seed < 7; seed++) {
+    const g = begin(new Game([0, 1, 2].map((i) => ({ id: 'p' + i, name: 'P' })), seed, { map: 'world', trouble: true })), R = MAPS.world.ROUTES;
+    // seats 0 and 1 each own a cable and have points; seat 2 has neither, so seat 2 is last
+    const [r0, r1, r2] = R.filter((r) => r.twin === null); g.s.owner[r0.id] = 0; g.s.owner[r1.id] = 1; g.s.players[0].score = 4; g.s.players[1].score = 2;
+    while (!g.s.aim) { assert.equal(g.s.trouble, null); two(g); }
+    assert.ok(g.s.turnNo > 9, 'three quiet rounds first'); assert.equal(g.s.aim.seat, 2); assert.equal(g.view('p2').aim.seat, 2);
+    while (g.s.turn !== 2) { assert.equal(g.view(g.current.id).you.targets, null); assert.match(g.act(g.current.id, { type: 'aim', route: r0.id }), /not yours/); two(g); }
+    assert.deepEqual(g.view('p2').you.targets.sort(), [r0.id, r1.id].sort());
+    assert.match(g.act('p2', { type: 'aim', route: r2.id }), /working cable of a rival/);
+    const copy = Game.load(JSON.parse(JSON.stringify(g.s))), auto = Game.load(JSON.parse(JSON.stringify(g.s)));
+    assert.equal(g.act('p2', { type: 'aim', route: r0.id }), null); assert.equal(g.s.turn, 2, 'aiming is free'); assert.equal(g.s.aim, null);
+    assert.deepEqual({ route: g.s.trouble.route, by: g.s.trouble.by }, { route: r0.id, by: 2 }); assert.equal(g.s.events.at(-1).type, 'trouble'); assert.equal(g.s.events.at(-1).p, 0);
+    two(auto); assert.ok(auto.s.trouble && auto.s.owner[auto.s.trouble.route] !== 2, 'no choice made: the sea picks a rival cable');
+    // the owner may protect it on their turn, for 2 matching cards, without using the turn
+    while (copy.s.turn !== 2) two(copy); copy.act('p2', { type: 'aim', route: r0.id }); two(copy); assert.equal(copy.s.turn, 0);
+    copy.s.players[0].hand = { G: 2 }; assert.equal(copy.act('p0', { type: 'defend', color: 'G' }), null); assert.equal(copy.s.trouble, null); assert.equal(copy.s.turn, 0);
+    // left alone, it strikes after the owner has had a turn
+    let had = false; while (g.s.trouble) { if (g.s.turn === 0) had = true; two(g); }
+    assert.ok(had, 'the owner got a turn first'); assert.equal(g.s.cut[r0.id], true); assert.equal(g.live[r0.id], -1); assert.equal(g.s.lastHit, 0);
+    while (g.s.turn !== 0) two(g);
+    g.current.hand.G = 3; assert.equal(g.act('p0', { type: 'repair', route: r0.id, color: 'G' }), null); assert.equal(g.s.cut[r0.id], false); assert.equal(g.s.turn, 0, 'repairing is free');
+    // with three players the same company is not hit twice running
+    g.s.aim = { seat: 2 }; g.s.trouble = null; assert.deepEqual(g.targets(2), [r1.id]);
   }
-  assert.ok(seen >= 6);
+});
+test('a shared last place goes to whoever plays later, and bots aim at the leader', () => {
+  const g = begin(new Game([0, 1].map((i) => ({ id: 'p' + i, name: 'P' })), 5, { map: 'world', trouble: true })), R = MAPS.world.ROUTES, first = g.s.turn;
+  const two = () => { const id = g.current.id; for (let i = 0; i < DRAW && g.current.id === id; i++) g.act(id, { type: 'draw', slot: 'deck' }); };
+  g.s.owner[R[0].id] = 0; g.s.owner[R[1].id] = 1; while (!g.s.aim) two();
+  assert.equal(g.s.aim.seat, 1 - first);
+  const a = decide(g.view('p' + (1 - first)), 'hard'); assert.equal(a.type, 'aim'); assert.equal(a.route, R[first].id); assert.notEqual(decide(g.view('p' + first), 'hard').type, 'aim');
 });
 test('hundreds of bot games finish, legally, with no cards lost', () => {
   for (const [map, trouble, cards] of [['atlantic', false, 108], ['atlantic', true, 108], ['world', false, 144], ['world', true, 144]]) for (let i = 0; i < 100; i++) {

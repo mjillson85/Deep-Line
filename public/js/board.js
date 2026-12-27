@@ -124,7 +124,7 @@ export class Board {
   load(id) {
     if (this.mapId === id) return; this.mapId = id; useMap(mapOf(id));
     this.scene?.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); } });
-    this.owner = ROUTES.map(() => -1); this.lines = {}; this.anims.clear(); this.ready = new Set(); this.places = null; this.trouble = null; this.touched = false;
+    this.owner = ROUTES.map(() => -1); this.lines = {}; this.anims.clear(); this.ready = new Set(); this.places = null; this.trouble = null; this.aims = null; this.aimKey = ''; this.touched = false;
     this.clip = WRAP ? [new THREE.Plane(V(1, 0, 0), -BOUNDS.x0), new THREE.Plane(V(-1, 0, 0), BOUNDS.x1)] : null;
     const S = this.scene = new THREE.Scene(); S.background = new THREE.Color('#120904');
     S.add(new THREE.HemisphereLight('#fff3da', '#1d5361', 1.9));
@@ -292,6 +292,12 @@ export class Board {
   }
   dim(line, cut) { const m = line.tube.material, h = cut ? '#4a535c' : line.hex; m.color.set(h); m.emissive.set(cut ? '#000' : line.hex); line.glow.material.opacity = cut ? 0 : .55; line.beads.forEach((b) => { b.material.color.set(cut ? '#6d757c' : '#fff8e6'); b.material.emissive.set(cut ? '#000' : line.hex); }); line.pulse.visible = !cut; }
   // t: { route, kind } or null. cut: true for every broken cable. hit: this trouble struck just now.
+  // Small targets on the cables you may send trouble after.
+  aimAt(ids) {
+    const key = ids.join(); if (this.aimKey === key) return; this.aimKey = key; if (this.aims) { this.scene.remove(this.aims); const m = this.aims.children[0]?.material; m?.map.dispose(); m?.dispose(); } this.aims = null; if (!ids.length) return;
+    const G = this.aims = new THREE.Group(), one = this.badge('M12 2a10 10 0 1 0 0 20a10 10 0 0 0 0-20zM12 5a7 7 0 1 1 0 14a7 7 0 0 1 0-14zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z', '#c3212b', '#fff', WRAP ? .4 : .36);
+    for (const id of ids) { const b = one.clone(); b.position.copy(LINES[id].pos(.5).setY(.42)); G.add(b); } this.scene.add(G);
+  }
   setTrouble(t, cut, hit) {
     const was = this.cut || []; this.cut = cut; ROUTES.forEach((r) => { if (!!was[r.id] !== !!cut[r.id] && this.lines[r.id]) this.dim(this.lines[r.id], cut[r.id]); });
     for (const o of this.badges.children) { o.material.map.dispose(); o.material.dispose(); } this.badges.clear(); this.trouble = null; const big = WRAP ? 1 : .9;

@@ -31,11 +31,18 @@ To play with friends elsewhere, deploy it (render.yaml and Dockerfile are includ
 
 World is the main game, made for PCs: 47 ports, 32 cable each, and lines that run off one edge and back on the other. Atlantic is the quick one, and the default on phones: 32 ports, 28 cable each. In an online room the host picks the map, and whether there is trouble at sea.
 
-Trouble: one shark, storm or anchor at a time goes after a cable that is already laid. It is announced a full round before it strikes, and targets rotate, and whoever is alone in last place is left out of it. Protecting costs 1 repair ship or 2 matching cards; mending costs 1 repair ship or 3 matching cards. Neither uses up a turn.
+Trouble: one shark, storm or anchor at a time goes after a cable that is already laid. Whoever is in last place on the score track chooses which rival's cable it goes after (with 3 or more players, not the company hit last time; a shared last place goes to whoever of them plays later; if they don't choose by the end of their turn the sea picks at random). It is announced a full round before it strikes. Protecting costs 1 repair ship or 2 matching cards; mending costs 1 repair ship or 3 matching cards. Neither uses up a turn.
 
 ## Balance
 
 Rules review, December 2026: route scoring flattened to 1, 2, 4, 6, 8, 10 and contracts pay 1.5 points per cable of their shortest path, so finishing contracts beats grabbing long routes. Later players start with extra cards. If everyone passes in a row the game ends.
+
+Fun review, late December 2026 (bots only, 400 games per row, World, trouble on; see bench/fun.mjs):
+
+- Taking cards is now 3 a turn instead of 2, and repair ships are never dealt face-up (they are shuffled back into the mystery pile), which removes the 'a face-up ship is your whole draw' rule and the three-ship sweep. Turns per player fell from 32/30/28/26 to 24/22/21/20 for 2/3/4/5 players, and the share of turns spent drawing from about 66% to about 55% (50% on Atlantic), with the same number of routes laid.
+- Trouble is aimed by whoever is in last place instead of falling at random, so it is something players do to each other and it leans against the leader. Bots protect about 70% of aimed cables, up from about 30%.
+- Tried and dropped: a free mystery card for laying a route (only 5 points less drawing, and the first seat gained), and bigger head starts (no measurable effect).
+- Hard bots beat a table of medium bots 55/36/27/23% of the time on World against a fair 50/33/25/20 (before: 54/40/25/27), so their margin is thin; on Atlantic at 3 and 4 players they are level with medium, as they were before.
 
 ## Cameras
 

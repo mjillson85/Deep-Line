@@ -1,0 +1,3 @@
+import { Game } from '../shared/engine.js'; import { decide } from '../shared/bots.js';
+const N=600,run=(b,s)=>{const g=new Game(b.map((_,i)=>({id:'p'+i,name:''})),s,{map:'world',trouble:true}),f=g.s.turn;while(g.s.phase!=='over'){const p=g.s.players.find(x=>x.offer)||g.current;const e=g.act(p.id,decide(g.view(p.id),b[p.seat],()=>g.rand()));if(e)throw Error(e)}return[g,f]};
+const o=[];for(const n of [2,4]){let h=0,first=0;for(let i=0;i<N;i++){const b=Array(n).fill('medium');b[i%n]='hard';const[g,f]=run(b,i*41+n+7e5);const W=g.s.results.filter(r=>r.win);if(W.some(r=>r.seat===i%n))h+=1/W.length;if(W.some(r=>r.seat===f))first+=1/W.length}o.push(`${n}p hard ${(100*h/N).toFixed(0)}% first ${(100*first/N).toFixed(0)}%`)}console.log(o.join(' | '));

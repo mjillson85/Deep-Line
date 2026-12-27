@@ -6,7 +6,7 @@ import { sound } from './sound.js';
 import { art, artSheet } from './art.js';
 import { captain, CAPTAINS } from './captains.js';
 import { mapOf } from '../../shared/maps.js';
-import { Game, GUARD, MEND, COLORS, SHIP, ROUTE_POINTS, LONGEST_BONUS, linePath } from '../../shared/engine.js';
+import { Game, GUARD, MEND, DRAW, COLORS, SHIP, ROUTE_POINTS, LONGEST_BONUS, linePath } from '../../shared/engine.js';
 
 let M, ROUTES, CONTRACTS, CITY; // the map in play
 const $ = (id) => document.getElementById(id);
@@ -50,11 +50,11 @@ async function send(a) { if (busySend) return; busySend = true; const err = awai
 let deeds = []; // one entry per turn: { p, turn, text, route }
 function note1(e) {
   const p = e.p, last = deeds.at(-1), c = e.color ? `${/^[aeiou]/.test(CARD[e.color].name) ? 'an' : 'a'} ${CARD[e.color].name} card` : 'a mystery card';
-  if (e.type === 'draw') { if (last?.draws === 1 && last.p === p) { last.draws = 2; last.text = last.text === 'Took a mystery card' && !e.color ? 'Took two mystery cards' : `${last.text} and ${c}`; } else deeds.push({ p, draws: e.color === SHIP ? 2 : 1, text: `Took ${c}` }); }
+  if (e.type === 'draw') { if (last?.draws < DRAW && last.p === p) { last.draws++; last.text = /^Took (a|two) mystery cards?$/.test(last.text) && !e.color ? `Took ${last.draws === 2 ? 'two' : 'three'} mystery cards` : `${last.text} and ${c}`; } else deeds.push({ p, draws: 1, text: `Took ${c}` }); }
   if (e.type === 'claim') { const r = ROUTES[e.route]; deeds.push({ p, route: r.id, text: `Laid ${name(r.a)} to ${name(r.b)}, +${ROUTE_POINTS[r.len]}` }); }
   if (e.type === 'keep' && v.phase !== 'setup' && last?.offer) { last.offer = false; last.text = `Kept ${plural(e.n, 'new contract')}`; }
   if (e.type === 'offer') deeds.push({ p, offer: true, text: 'Is choosing new contracts' });
-  if (TELL[e.type]) deeds.push({ p, route: e.route, text: { trouble: `${TROUBLE[e.kind]?.a} ${TROUBLE[e.kind]?.acts} ${leg(e.route)}`, strike: `${TROUBLE[e.kind]?.a} ${TROUBLE[e.kind]?.hit} ${leg(e.route)}`, defend: `Protected ${leg(e.route)}`, repair: `Repaired ${leg(e.route)}` }[e.type], own: e.type === 'trouble' || e.type === 'strike' });
+  if (TELL[e.type]) deeds.push({ p: e.type === 'trouble' ? e.by : p, route: e.route, text: { trouble: `Sent ${TROUBLE[e.kind]?.a.toLowerCase()} after ${v.players[e.p].seat === v.you?.seat ? 'your' : v.players[e.p].name + "'s"} ${leg(e.route)}`, strike: `${TROUBLE[e.kind]?.a} ${TROUBLE[e.kind]?.hit} ${leg(e.route)}`, defend: `Protected ${leg(e.route)}`, repair: `Repaired ${leg(e.route)}` }[e.type], own: e.type === 'trouble' || e.type === 'strike' });
   if (e.type === 'pass') deeds.push({ p, text: 'Passed' });
   if (deeds.length > 60) deeds.shift();
 }
@@ -92,7 +92,8 @@ const hooks = {
       setTimeout(() => board.burst(linePath(v.owner.map((o, i) => (v.cut[i] ? -1 : o)), v.you.seat, k.a, k.b, ROUTES), PLAYER[v.you.seat]), 1700);
     }
     if (v.you?.offer) { if (sheetKind !== 'offer') { picks = new Set(); offerSheet(); } } else if (sheetKind === 'offer') closeSheet();
-    if (sheetKind === 'route' || sheetKind === 'routes') closeSheet();
+    if (['route', 'routes', 'aim'].includes(sheetKind)) closeSheet();
+    if (aiming() && !v.drawn && !(prev?.turn === v.turn && prev?.aim) && !sheetKind) { sound('shark'); aimSheet(); }
     if (v.phase === 'over' && prev?.phase !== 'over') setTimeout(() => { if (v?.phase === 'over') { board.home(); results(); sound('win'); } }, first ? 0 : 2200);
   },
   room(r) {
@@ -107,7 +108,8 @@ function tell(e) {
   const p = v.players[e.p], me = e.p === v.you?.seat;
   if (e.type === 'claim') { const r = ROUTES[e.route], ab = `${name(r.a)} to ${name(r.b)}`; sound('lay', { far: !me }); say(me ? `${ab}: +${ROUTE_POINTS[r.len]}. Cable's down, try not to trip over it.` : `${p.name} took ${ab}.`); }
   if (e.type === 'draw') sound('card', { far: !me }); if (e.type === 'offer') sound('paper', { far: !me });
-  if (e.type === 'trouble') { const t = TROUBLE[e.kind]; sound(e.kind, { far: !me }); say(me ? `${t.a} ${t.acts} your ${leg(e.route)} cable. Protect it on your next turn, or mend it later.` : `${t.a} ${t.acts} ${p.name}'s ${leg(e.route)} cable.`, me ? 'bad' : '', 5500); }
+  if (e.type === 'aiming' && !me) say(`${p.name} is in last place and gets to send trouble after somebody.`, '', 4500);
+  if (e.type === 'trouble') { const t = TROUBLE[e.kind], from = e.by === v.you?.seat ? 'You' : v.players[e.by]?.name, it = t.a.toLowerCase(); sound(e.kind, { far: !me }); say(me ? `${from} sent ${it} after your ${leg(e.route)} cable. Protect it on your next turn, or mend it later.` : `${from} sent ${it} after ${p.name}'s ${leg(e.route)} cable.`, me ? 'bad' : e.by === v.you?.seat ? 'good' : '', 5500); }
   if (e.type === 'strike') { sound('cut', { far: !me }); say(`${TROUBLE[e.kind].a} ${TROUBLE[e.kind].hit} ${me ? 'your' : p.name + "'s"} ${leg(e.route)} cable.${me ? ' It carries nothing until you mend it.' : ''}`, me ? 'bad' : '', 5500); }
   if (e.type === 'defend' || e.type === 'repair') sound(e.type === 'defend' ? 'guard' : 'mend', { far: !me });
   if (e.type === 'defend') say(`${me ? 'You' : p.name} drove off the ${TROUBLE[e.kind]?.name || 'trouble'}.`, me ? 'good' : ''); if (e.type === 'repair') say(`${me ? 'You' : p.name} mended ${leg(e.route)}.`, me ? 'good' : '');
@@ -122,25 +124,26 @@ function render() {
   document.body.className = ses?.online ? 'online' : ''; $('dock').hidden = false; plates(); marks(); fit();
   const on = myTurn(), d = v.drawn, y = v.you, st = $('status');
   $('market').className = on ? '' : 'wait'; $('draw').className = on ? 'on' : '';
-  $('market').innerHTML = [0, 1, 2, 3, 4].map((i) => { const c = v.market[i]; return c ? `<button class="card" data-draw="${i}" style="${tint(c)}" aria-label="Take ${CARD[c].name}" ${!on || (d && c === SHIP) ? 'disabled' : ''}>${face(c)}</button>` : '<span></span>'; }).join('')
+  $('market').innerHTML = [0, 1, 2, 3, 4].map((i) => { const c = v.market[i]; return c ? `<button class="card" data-draw="${i}" style="${tint(c)}" aria-label="Take ${CARD[c].name}" ${on ? '' : 'disabled'}>${face(c)}</button>` : '<span></span>'; }).join('')
     + `<button class="card pile" data-draw="deck" ${on && v.deck ? '' : 'disabled'}>${art('back')}<b>Mystery<small>${v.deck} left</small></b></button>`
     + `<button class="card pile" data-do="offer" ${on && !d && v.contractsLeft ? '' : 'disabled'}>${art('post')}<b>Contracts<small>${v.contractsLeft} left</small></b></button>`;
   if (!y) { $('alerts').innerHTML = ''; st.textContent = 'You are watching this game.'; $('hand').innerHTML = ''; $('ownT').textContent = ''; $('drawT').textContent = 'Cards on the table'; $('lay').hidden = $('mine').hidden = true; fit(); return; }
   const old = $('hand').dataset, now = [...COLORS, SHIP];
   const held = now.reduce((t, c) => t + (y.hand[c] || 0), 0);
-  $('drawT').innerHTML = !on ? 'Cards on the table' : d ? 'Take <b>one more</b>' : 'Take cards <small>pick 2</small>'; $('ownT').innerHTML = `Your hand <small>${plural(held, 'card')}</small>`;
+  $('drawT').innerHTML = !on ? 'Cards on the table' : d ? `Take <b>${DRAW - d > 1 ? DRAW - d + ' more' : 'one more'}</b>` : `Take cards <small>pick ${DRAW}</small>`; $('ownT').innerHTML = `Your hand <small>${plural(held, 'card')}</small>`;
   // Only what you hold, as little stacks: three reds are one red card with a 3 on it.
   $('hand').innerHTML = now.filter((c) => y.hand[c]).map((c) => { const n = y.hand[c]; return `<div class="chip ${n > (old['c' + now.indexOf(c)] ?? n) ? 'bump' : ''}" data-n="${Math.min(n, 3)}" style="${tint(c)}" role="img" aria-label="You have ${n} ${CARD[c].name}">${face(c)}<b>${n}</b></div>`; }).join('') || '<p>No cards yet. Take some from the table.</p>';
   now.forEach((c, i) => { old['c' + i] = y.hand[c] || 0; });
   const can = on && !d ? ready() : []; board.setReady(can);
   // Trouble that needs you, always in sight.
   const care = [...(v.trouble && v.owner[v.trouble.route] === y.seat ? [[v.trouble.route, 'Protect', TROUBLE[v.trouble.kind].path]] : []), ...ROUTES.filter((r) => v.cut[r.id] && v.owner[r.id] === y.seat).map((r) => [r.id, 'Mend', 'M5 3l7 6 7-6 2 2-6 7 6 7-2 2-7-6-7 6-2-2 6-7-6-7z'])];
-  $('alerts').innerHTML = v.phase === 'play' ? care.map(([id, what, path]) => `<button data-goto="${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><b>${what}</b> ${leg(id)}</button>`).join('') : '';
+  const aim = aiming(); board.aimAt(aim ? y.targets : []);
+  $('alerts').innerHTML = v.phase === 'play' ? (aim ? `<button class="aim" data-do="aim"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TROUBLE.shark.path}"/></svg><b>You're last: send trouble</b></button>` : '') + care.map(([id, what, path]) => `<button data-goto="${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><b>${what}</b> ${leg(id)}</button>`).join('') : '';
   $('mine').hidden = false; $('mine').innerHTML = `Contracts<br>${y.contracts.filter((c) => c.done).length} of ${y.contracts.length} done`;
   $('lay').hidden = !can.length; $('lay').innerHTML = `Can lay<br>${plural(can.length, 'route')}`;
   $('recap').innerHTML = `<h3>${on ? 'Since your last turn' : 'What happened'}</h3>${(on ? sinceMine() : deeds.slice(-5)).slice().reverse().map(entry).join('') || '<p>Nobody has moved yet.</p>'}<button data-do="history">Show everything</button>`;
   st.innerHTML = v.phase === 'over' ? '<button class="go" data-do="results">Final scores</button>' : y.offer ? '<i>Pick the contracts you want to keep</i>' : v.phase === 'setup' ? 'Waiting for the others to choose contracts' : !on ? doing() : y.mustPass ? '<button class="go" data-do="pass">No moves left: pass</button>'
-    : d ? '<i>Take one more card</i>' : `<i>${v.turnsLeft !== null ? 'Your last turn!' : 'Your turn.'}</i> ${can.length ? 'Tap a route or take a card' : 'Take a card'}`;
+    : d ? `<i>Take ${DRAW - d > 1 ? DRAW - d + ' more cards' : 'one more card'}</i>` : `<i>${v.turnsLeft !== null ? 'Your last turn!' : 'Your turn.'}</i> ${can.length ? 'Tap a route or take a card' : 'Take a card'}`;
 }
 // Say what a rival is doing right now, or what they just did.
 function doing() { const p = v.players[v.turn], h = deeds.at(-1); return `<span class="now" style="--c:${PLAYER[p.seat]}">${esc(p.name)}</span> ${h && h.p === p.seat && (v.drawn || h.offer) ? h.text.toLowerCase().replace(/^is /, 'is ') : 'is up'}`; }
@@ -219,12 +222,19 @@ function mineSheet() {
   const l = v.you.contracts.slice().sort((a, b) => a.done - b.done);
   sheet('mine', `${X}<h2>Your contracts</h2><p>Tap one to see it on the map.</p>${l.map((c) => ticket(c.id, c.done ? 'done' : '', `data-find="${c.id}"`, c.done ? 'Live' : note(c.id))).join('')}`);
 }
+// Whoever is last picks which rival's cable the trouble goes after.
+const aiming = () => myTurn() && v.aim?.seat === v.you.seat && v.you.targets?.length > 0;
+function aimSheet() {
+  const by = {}; for (const id of v.you.targets) (by[v.owner[id]] ||= []).push(id);
+  sheet('aim', `${X}<h2 style="padding-right:48px">Send trouble</h2><p>You're in last place, so you choose whose cable it goes after. They get one turn to protect it. This doesn't use up your turn.</p>${Object.keys(by).sort((a, b) => v.players[b].score - v.players[a].score).map((k) => `<h3 style="border-left:6px solid ${PLAYER[k]};padding-left:8px">${esc(v.players[k].name)} <small>${plural(v.players[k].score, 'point')}, longest line ${v.players[k].line}</small></h3>${by[k].map((i) => ROUTES[i]).sort((a, b) => b.len - a.len).slice(0, 4).map((q) => `<button class="ticket" data-goto="${q.id}"><span>${name(q.a)} to ${name(q.b)}</span><b>${q.len}</b></button>`).join('')}`).join('')}<p>Or tap any marked cable on the map. If you don't choose, the sea picks one at random.</p>`, true);
+}
 function routeSheet(id) {
   const r = ROUTES[id], y = v.you, who = v.owner[id], me = y && v.players[y.seat];
   let body; const kind = r.color === '*' ? 'any one color' : CARD[r.color].name;
   if (who >= 0) {
     body = `<p>Owned by ${who === y?.seat ? 'you' : esc(v.players[who].name)}.</p>`; const cut = v.cut[id], risk = v.trouble?.route === id;
     if (cut) body += `<p><b>This cable is cut.</b> It keeps its route points, but it doesn't count for contracts or the longest line until it's mended.</p>`; else if (risk) body += `<p><b>${TROUBLE[v.trouble.kind].a} ${TROUBLE[v.trouble.kind].acts} this cable.</b> It strikes at the end of the round.</p>`;
+    if (aiming() && y.targets.includes(id)) body += `<button class="go" data-aim="${id}" style="width:100%">Send trouble here</button>`;
     if ((cut || risk) && who === y?.seat) {
       const opts = cut ? [...COLORS.filter((c) => (y.hand[c] || 0) >= MEND).map((c) => Array(MEND).fill(c)), ...(y.hand[SHIP] ? [[SHIP]] : [])] : [...COLORS.filter((c) => (y.hand[c] || 0) >= GUARD).map((c) => Array(GUARD).fill(c)), ...(y.hand[SHIP] ? [[SHIP]] : [])];
       body += !myTurn() ? '<p>You can deal with it on your turn. It won\'t use the turn up.</p>' : opts.length ? `<p>${cut ? `Mend it with 1 repair ship or ${MEND} matching cards.` : `Protect it with 1 repair ship or ${GUARD} matching cards.`} This doesn't use up your turn.</p>${opts.map((o) => `<button class="payment" data-care="${cut ? 'repair' : 'defend'}" data-route="${id}" data-color="${o[0]}">${o.map((c) => `<i style="${tint(c)}">${art(c)}${sym(c)}</i>`).join('')}<span>${cut ? 'Mend' : 'Protect'}</span></button>`).join('')}` : `<p>${cut ? `You need 1 repair ship or ${MEND} matching cards to mend it.` : `You need 1 repair ship or ${GUARD} matching cards to protect it.`}</p>`;
@@ -253,7 +263,7 @@ function results() {
 const rules = () => `<ol><li><b>Goal:</b> the most points. You get them by laying cable and finishing contracts.</li>
 <li><b>Start:</b> you get 6 cards and 3 contracts. Keep at least 2 contracts. Whoever plays later gets a card or two extra.</li>
 <li><b>On your turn, pick one:</b> take cards, lay a route, or take contracts.</li>
-<li><b>Take cards:</b> take 2, face-up or mystery. A face-up repair ship is the only card you take that turn.</li>
+<li><b>Take cards:</b> take ${DRAW}, face-up or mystery, in any mix. Repair ships are never face-up: they only come from the mystery pile.</li>
 <li><b>Lay a route:</b> pay one card per section, all in the route's color. Grey routes take any one color. Repair ships count as any color.</li>
 <li><b>Route points:</b> ${ROUTE_POINTS.slice(1).join(', ')} for lengths 1 to 6.</li>
 <li><b>Side-by-side routes:</b> you can own only one of the pair. With 2 or 3 players, the other one closes.</li>
@@ -261,7 +271,7 @@ const rules = () => `<ol><li><b>Goal:</b> the most points. You get them by layin
 <li><b>Take contracts:</b> draw 3 and keep at least 1. You can't give one back.</li>
 <li><b>The end:</b> everyone starts with ${M.cables} cable (28 on the Atlantic map). When someone has 2 or less left, every player gets one more turn, including them.</li>
 <li><b>Bonus:</b> the longest unbroken line earns ${LONGEST_BONUS}. If it's a tie, everyone tied gets it.</li>
-<li><b>Trouble at sea:</b> sharks, storms and anchors go after cables that are already laid. You get a full round of warning. On your turn, protect the cable with a repair ship or ${GUARD} matching cards, or take the risk and mend it afterwards with a repair ship or ${MEND}. Neither uses up your turn. Whoever is in last place is left alone. A cut cable doesn't count for contracts or the longest line.</li>
+<li><b>Trouble at sea:</b> sharks, storms and anchors go after cables that are already laid, and whoever is in last place chooses which rival's cable (with 3 or more players, not the company that was hit last time). If last place is shared, whoever of them plays later chooses. The owner gets a full round of warning. On your turn, protect the cable with a repair ship or ${GUARD} matching cards, or take the risk and mend it afterwards with a repair ship or ${MEND}. Neither uses up your turn. A cut cable doesn't count for contracts or the longest line.</li>
 <li><b>No move?</b> Pass. If everyone passes in a row, the game ends.</li></ol><p>On the world map, lines that run off one side come back on the other. Drag to move the map, pinch or scroll to zoom. Orange cities still need connecting.</p>`;
 function menuSheet() { sheet('menu', `${X}<h2>Deep Line</h2>${ses.online ? avRow() : ''}<div class="row"><button class="alt" data-do="rules">How to play</button><button class="alt" data-do="history">What happened</button>${ses.online ? '' : `<button class="alt" data-do="pace">Rivals play: ${store.get('deepline.pace') || 'normal'}</button>`}<button class="alt" data-do="sound">Effects: ${sound.on ? 'on' : 'off'}</button><button class="alt" data-do="sea">Ocean sound: ${sound.sea ? 'on' : 'off'}</button>${ses.online ? '<button class="alt" data-do="chat">Chat</button>' : ''}<button class="alt" data-do="leave">${ses.online ? 'Leave room' : 'Main menu'}</button></div>${ses.online ? `<div class="row"><span class="code">${esc(ses.room.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>` : '<p>Your game is saved in this browser as you play.</p><p>Cameras and mics are for online rooms: go to the main menu and choose Play online with friends.</p>'}`); avText(); }
 function chatSheet() { const old = $('chatText')?.value || '', had = document.activeElement?.id === 'chatText'; sheet('chat', `${X}<h2>Chat</h2><div id="chatLog">${chat.map((m) => `<p>${m.system ? `<i>${esc(m.text)}</i>` : `<b>${esc(m.name)}</b> ${esc(m.text)}`}</p>`).join('')}</div><form id="chatForm"><input id="chatText" maxlength="240" placeholder="Say something" aria-label="Message" autocomplete="off"></form>`); $('chatText').value = old; $('chatLog').scrollTop = 1e6; if (had) $('chatText').focus(); }
@@ -296,7 +306,7 @@ function onlineSheet() { sheet('online', `${X}<h2>Play online</h2><input id="nic
 const val = (n, d) => document.querySelector(`input[name=${n}]:checked`)?.value || d;
 const DO = {
   history: historySheet, pace: () => { const k = Object.keys(PACE), n = k[(k.indexOf(store.get('deepline.pace') || 'normal') + 1) % k.length]; store.set('deepline.pace', n); menuSheet(); },
-  cam: () => media('cam'), mic: () => media('mic'),
+  aim: aimSheet, cam: () => media('cam'), mic: () => media('mic'),
   close: shut,
   leave: () => { if (ses.online && v && v.phase !== 'over' && v.you) sheet('leave', `${X}<h2 style="padding-right:48px">Leave this game?</h2><p>A bot will run your company so the others can finish. You can come back and take over again with the same link or code.</p><div class="row"><button class="go" data-do="quit">Leave</button><button class="alt" data-do="close">Stay</button></div>`); else DO.quit(); }, offer: () => send({ type: 'offer' }), pass: () => send({ type: 'pass' }), results, rules: () => sheet('rules', `${X}<h2>How to play</h2>${rules()}`, true), chat: chatSheet,
   keep: () => { arc = null; send({ type: 'keep', ids: [...picks] }).then((e) => e || board.home()); }, sound: () => { sound.toggle(); sound('tap'); menuSheet(); }, sea: () => { sound.toggleSea(); menuSheet(); }, quit: () => { if (location.search) window.history.replaceState(null, '', location.pathname); toTitle(); },
@@ -309,6 +319,7 @@ const DO = {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
   if (d.do) DO[d.do]?.(b);
+  else if (d.aim) { closeSheet(); send({ type: 'aim', route: +d.aim }); }
   else if (d.draw) { const t = performance.now(); if (t - lastDraw < 450) return; lastDraw = t; send({ type: 'draw', slot: d.draw === 'deck' ? 'deck' : +d.draw }); } // a double-click must not take a second, unseen card
   else if (d.pick) { const id = +d.pick; sound('paper'); picks.has(id) ? picks.delete(id) : picks.add(id); arc = [id]; marks(); offerSheet(); board.focus([CONTRACTS[id].a, CONTRACTS[id].b], covered()); }
   else if (d.find) { const id = +d.find; closeSheet(); arc = [id]; marks(); board.focus([CONTRACTS[id].a, CONTRACTS[id].b]); }
