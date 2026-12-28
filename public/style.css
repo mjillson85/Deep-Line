@@ -187,3 +187,5 @@ body:is(.side,.pano) .many .tag strong{font-size:clamp(17px,1.75vw,26px)}body:is
 #alerts .aim{background:#f2c12e;color:#231503}#sheet h3 small{font-weight:400}
 .plate .face{border-color:var(--c)}
 .plate.talk .face,.talk .plate .face{border-color:var(--live)}
+.ticket.sel{border-color:var(--pick,var(--buoy));box-shadow:inset 8px 0 0 var(--pick,transparent)}
+.wild{position:absolute;left:0;right:0;bottom:0;background:#0a1626e0;color:#fff;font:600 10px/1.35 Jost,sans-serif;text-align:center;letter-spacing:.02em}.chip .wild{bottom:22px}

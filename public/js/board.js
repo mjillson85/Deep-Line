@@ -334,10 +334,10 @@ export class Board {
     this.keen = new Set([...open, ...done, ...arcs.flat()]);
     for (const c of CITIES) { const m = this.city[c.id].cap.material, h = open.has(c.id) ? '#ff5a3c' : done.has(c.id) ? '#3fe0a6' : '#fff6df'; m.color.set(h); m.emissive.set(h); m.emissiveIntensity = open.has(c.id) || done.has(c.id) ? .7 : .25; this.city[c.id].cap.scale.setScalar(open.has(c.id) ? 1.35 : 1); }
     this.marks.traverse((o) => o.geometry?.dispose()); this.marks.clear();
-    for (const [a, b] of arcs) {
+    for (const [a, b, color = '#ff5a3c'] of arcs) {
       const p = CITY[a], q = CITY[b], d = Math.hypot(p.x - q.x, p.z - q.z), c = new THREE.QuadraticBezierCurve3(V(p.x, .25, p.z), V((p.x + q.x) / 2, .4 + d * .42, (p.z + q.z) / 2), V(q.x, .25, q.z));
-      if (!WRAP || Math.abs(p.x - q.x) < W * .62) this.marks.add(new THREE.Mesh(new THREE.TubeGeometry(c, 40, .035, 6), new THREE.MeshBasicMaterial({ color: '#ff5a3c', toneMapped: false })));
-      for (const e of [p, q]) { const r = new THREE.Mesh(new THREE.RingGeometry(.2, .27, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff5a3c', toneMapped: false, depthTest: false, transparent: true })); r.renderOrder = 3; r.position.set(e.x, .25, e.z); r.userData.ring = 1; this.marks.add(r); }
+      if (!WRAP || Math.abs(p.x - q.x) < W * .62) this.marks.add(new THREE.Mesh(new THREE.TubeGeometry(c, 40, .035, 6), new THREE.MeshBasicMaterial({ color, toneMapped: false })));
+      for (const e of [p, q]) { const r = new THREE.Mesh(new THREE.RingGeometry(.2, .27, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, toneMapped: false, depthTest: false, transparent: true })); r.renderOrder = 3; r.position.set(e.x, .25, e.z); r.userData.ring = 1; this.marks.add(r); }
     }
   }
 

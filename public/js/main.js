@@ -133,7 +133,7 @@ function render() {
   const held = now.reduce((t, c) => t + (y.hand[c] || 0), 0);
   $('drawT').innerHTML = !on ? 'Cards on the table' : d ? `Take <b>${take() - d > 1 ? take() - d + ' more' : 'one more'}</b>` : `Take cards <small>pick ${take()}</small>`; $('ownT').innerHTML = `Your hand <small>${plural(held, 'card')}</small>`;
   // Only what you hold, as little stacks: three reds are one red card with a 3 on it.
-  $('hand').innerHTML = now.filter((c) => y.hand[c]).map((c) => { const n = y.hand[c]; return `<div class="chip ${n > (old['c' + now.indexOf(c)] ?? n) ? 'bump' : ''}" data-n="${Math.min(n, 3)}" style="${tint(c)}" role="img" aria-label="You have ${n} ${CARD[c].name}">${face(c)}<b>${n}</b></div>`; }).join('') || '<p>No cards yet. Take some from the table.</p>';
+  $('hand').innerHTML = now.filter((c) => y.hand[c]).map((c) => { const n = y.hand[c]; return `<div class="chip ${n > (old['c' + now.indexOf(c)] ?? n) ? 'bump' : ''}" data-n="${Math.min(n, 3)}" style="${tint(c)}" role="img" aria-label="You have ${n} ${CARD[c].name}">${face(c)}${wild(c)}<b>${n}</b></div>`; }).join('') || '<p>No cards yet. Take some from the table.</p>';
   now.forEach((c, i) => { old['c' + i] = y.hand[c] || 0; });
   const can = on && !d ? ready() : []; board.setReady(can);
   // Trouble that needs you, always in sight.
@@ -204,7 +204,7 @@ function playerSheet(seat) {
 function marks() {
   const open = new Set(), done = new Set(); if (!v?.you) { board.mark(open, done); return; }
   for (const c of v.you.contracts) { const k = CONTRACTS[c.id]; (c.done ? done : open).add(k.a).add(k.b); }
-  board.mark(open, done, arc === null ? [] : [].concat(arc).map((id) => [CONTRACTS[id].a, CONTRACTS[id].b]));
+  board.mark(open, done, arc === null ? [] : [].concat(arc).map((id) => [CONTRACTS[id].a, CONTRACTS[id].b, pickHue(id)]));
 }
 
 /* ---------- sheets ---------- */
@@ -215,9 +215,11 @@ function gap(id) { // cable still needed, by the shortest open way
   return dist[k.b];
 }
 const note = (id) => { const g = gap(id); return g === undefined ? 'No way through any more' : g ? `At least ${g} more cable` : 'Connected'; };
+// Each contract on offer has its own color, on its card and on the map.
+const pickHue = (id) => ['#ff5a3c', '#ffd21f', '#ff7ad9'][v?.you?.offer?.indexOf(id) ?? -1];
 function offerSheet() {
   const min = v.phase === 'setup' ? 2 : 1, o = v.you.offer;
-  sheet('offer', `<h2>${v.phase === 'setup' ? 'Choose your contracts' : 'New contracts'}</h2><p>Keep at least ${min}. Connect both cities to earn the points, or lose them if you don't.</p>${o.map((id) => ticket(id, picks.has(id) ? 'sel' : '', `data-pick="${id}" aria-pressed="${picks.has(id)}"`, note(id))).join('')}<button class="go" data-do="keep" ${picks.size < Math.min(min, o.length) ? 'disabled' : ''}>${picks.size ? `Keep ${picks.size}` : 'Tap the ones to keep'}</button>`);
+  sheet('offer', `<h2>${v.phase === 'setup' ? 'Choose your contracts' : 'New contracts'}</h2><p>Keep at least ${min}. Connect both cities to earn the points, or lose them if you don't.</p>${o.map((id) => ticket(id, picks.has(id) ? 'sel' : '', `data-pick="${id}" aria-pressed="${picks.has(id)}" style="--pick:${pickHue(id)}"`, note(id))).join('')}<button class="go" data-do="keep" ${picks.size < Math.min(min, o.length) ? 'disabled' : ''}>${picks.size ? `Keep ${picks.size}` : 'Tap the ones to keep'}</button>`);
 }
 function mineSheet() {
   const l = v.you.contracts.slice().sort((a, b) => a.done - b.done);
@@ -229,6 +231,7 @@ function aimSheet() {
   const by = {}; for (const id of v.you.targets) (by[v.owner[id]] ||= []).push(id);
   sheet('aim', `${X}<h2 style="padding-right:48px">Send trouble</h2><p>You're in last place, so you choose whose cable it goes after. They get one turn to protect it. This doesn't use up your turn.</p>${Object.keys(by).sort((a, b) => v.players[b].score - v.players[a].score).map((k) => `<h3 style="border-left:6px solid ${PLAYER[k]};padding-left:8px">${esc(v.players[k].name)} <small>${plural(v.players[k].score, 'point')}, longest line ${v.players[k].line}</small></h3>${by[k].map((i) => ROUTES[i]).sort((a, b) => b.len - a.len).slice(0, 4).map((q) => `<button class="ticket" data-goto="${q.id}"><span>${name(q.a)} to ${name(q.b)}</span><b>${q.len}</b></button>`).join('')}`).join('')}<p>Or tap any marked cable on the map. If you don't choose, the sea picks one at random.</p>`, true);
 }
+const wild = (c) => (c === SHIP ? '<em class="wild">Wild</em>' : '');
 function routeSheet(id) {
   const r = ROUTES[id], y = v.you, who = v.owner[id], me = y && v.players[y.seat];
   let body; const kind = r.color === '*' ? 'any one color' : CARD[r.color].name;
@@ -238,7 +241,7 @@ function routeSheet(id) {
     if (aiming() && y.targets.includes(id)) body += `<button class="go" data-aim="${id}" style="width:100%">Send trouble here</button>`;
     if ((cut || risk) && who === y?.seat) {
       const opts = cut ? [...COLORS.filter((c) => (y.hand[c] || 0) >= MEND).map((c) => Array(MEND).fill(c)), ...(y.hand[SHIP] ? [[SHIP]] : [])] : [...COLORS.filter((c) => (y.hand[c] || 0) >= GUARD).map((c) => Array(GUARD).fill(c)), ...(y.hand[SHIP] ? [[SHIP]] : [])];
-      body += !myTurn() ? '<p>You can deal with it on your turn. It won\'t use the turn up.</p>' : opts.length ? `<p>${cut ? `Mend it with 1 repair ship or ${MEND} matching cards.` : `Protect it with 1 repair ship or ${GUARD} matching cards.`} This doesn't use up your turn.</p>${opts.map((o) => `<button class="payment" data-care="${cut ? 'repair' : 'defend'}" data-route="${id}" data-color="${o[0]}">${o.map((c) => `<i style="${tint(c)}">${art(c)}${sym(c)}</i>`).join('')}<span>${cut ? 'Mend' : 'Protect'}</span></button>`).join('')}` : `<p>${cut ? `You need 1 repair ship or ${MEND} matching cards to mend it.` : `You need 1 repair ship or ${GUARD} matching cards to protect it.`}</p>`;
+      body += !myTurn() ? '<p>You can deal with it on your turn. It won\'t use the turn up.</p>' : opts.length ? `<p>${cut ? `Mend it with 1 repair ship or ${MEND} matching cards.` : `Protect it with 1 repair ship or ${GUARD} matching cards.`} This doesn't use up your turn.</p>${opts.map((o) => `<button class="payment" data-care="${cut ? 'repair' : 'defend'}" data-route="${id}" data-color="${o[0]}">${o.map((c) => `<i style="${tint(c)}">${art(c)}${sym(c)}${wild(c)}</i>`).join('')}<span>${cut ? 'Mend' : 'Protect'}</span></button>`).join('')}` : `<p>${cut ? `You need 1 repair ship or ${MEND} matching cards to mend it.` : `You need 1 repair ship or ${GUARD} matching cards to protect it.`}</p>`;
     }
   }
   else {
@@ -248,7 +251,7 @@ function routeSheet(id) {
     else if (r.len > me.cables) body += '<p><b>You don\'t have enough cable left.</b></p>';
     else if (!pays.length) { const best = r.color === '*' ? Math.max(...COLORS.map((c) => y.hand[c] || 0)) : y.hand[r.color] || 0; body += `<p><b>You need ${plural(r.len - best - (y.hand[SHIP] || 0), 'more card')}.</b> Repair ships count as any color.</p>`; }
     else if (!myTurn() || v.drawn) body += '<p><b>You have the cards. Lay it at the start of your turn.</b></p>';
-    else body += pays.map((p) => `<button class="payment" data-pay="${p.color}" data-route="${id}">${[...Array(p.cards).fill(p.color), ...Array(p.ships).fill(SHIP)].map((c) => `<i style="${tint(c)}">${art(c)}${sym(c)}</i>`).join('')}<span>Lay cable</span></button>`).join('');
+    else body += (pays.some((p) => p.ships) ? '<p><b>Repair ships are wild.</b> They count as any color.</p>' : '') + pays.map((p) => `<button class="payment" data-pay="${p.color}" data-route="${id}">${[...Array(p.cards).fill(p.color), ...Array(p.ships).fill(SHIP)].map((c) => `<i style="${tint(c)}">${art(c)}${sym(c)}${wild(c)}</i>`).join('')}<span>Lay cable</span></button>`).join('');
   }
   sheet('route', `${X}<h2 style="padding-right:48px">${name(r.a)} to ${name(r.b)}</h2>${body}`);
 }
@@ -322,7 +325,7 @@ document.addEventListener('click', (e) => {
   if (d.do) DO[d.do]?.(b);
   else if (d.aim) { closeSheet(); send({ type: 'aim', route: +d.aim }); }
   else if (d.draw) { const t = performance.now(); if (t - lastDraw < 450) return; lastDraw = t; send({ type: 'draw', slot: d.draw === 'deck' ? 'deck' : +d.draw }); } // a double-click must not take a second, unseen card
-  else if (d.pick) { const id = +d.pick; sound('paper'); picks.has(id) ? picks.delete(id) : picks.add(id); arc = [id]; marks(); offerSheet(); board.focus([CONTRACTS[id].a, CONTRACTS[id].b], covered()); }
+  else if (d.pick) { const id = +d.pick; sound('paper'); picks.has(id) ? picks.delete(id) : picks.add(id); arc = [...picks]; marks(); offerSheet(); if (arc.length) board.focus(arc.flatMap((i) => [CONTRACTS[i].a, CONTRACTS[i].b]), covered()); else board.home(); }
   else if (d.find) { const id = +d.find; closeSheet(); arc = [id]; marks(); board.focus([CONTRACTS[id].a, CONTRACTS[id].b]); }
   else if (d.goto) { const r = ROUTES[+d.goto]; routeSheet(r.id); board.focus([r.a, r.b], covered()); }
   else if (d.pay) { closeSheet(); send({ type: 'claim', route: +d.route, color: d.pay }); }
