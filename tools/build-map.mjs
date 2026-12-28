@@ -5,7 +5,7 @@ import { feature, mesh } from 'topojson-client';
 const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * 180 / Math.PI, r3 = (n) => Math.round(n * 1000) / 1000;
 
 // Ports: id|name|lon|lat|label side|i = island, g = gate (a canal or strait: cables may leave from either side)
-const ATLANTIC = { id: 'atlantic', name: 'Atlantic', cables: 28, S: .086, LON0: -41, LAT0: 24, B: [-101, 19, -29, 67.5], seg: .52, relax: 500, compass: [.1, .9], ink: [['ship', -40, 55, 1], ['whale', -20, 6, .8], ['serpent', -8, -18, .9]],
+const ATLANTIC = { id: 'atlantic', name: 'Atlantic', cables: 28, S: .086, LON0: -41, LAT0: 24, B: [-101, 19, -29, 67.5], seg: .52, relax: 500, compass: [.1, .9], ink: [['ship', -40, 55, 1], ['whale', -20, 6, .8]],
   ports: `nuk|Nuuk|-52|64.1|t
 rey|Reykjavik|-22.3|64.1|t
 brg|Bergen|4.9|60.4|r
@@ -43,7 +43,7 @@ rio|Rio de Janeiro|-43.1|-23.2|l`,
   places: [['North America', -89, 38, .95], ['South America', -54, -11.5, .95], ['Africa', 1.5, 21, .85], ['Europe', 12, 52, .7], ['Greenland', -43, 65.8, .55], ['Atlantic Ocean', -43, 24.5, 1.1]] };
 
 // The Americas sit in the middle so neither ocean is cut in half. The edges join up: cables run off one side and back on the other.
-const WORLD = { id: 'world', name: 'World', cables: 32, S: .064, LON0: -112, LAT0: 10, B: [-292, 68, -58.5, 69], wrap: true, seg: .6, relax: 26, clear: .085, geo: true, compass: [.46, .88], ink: [['serpent', -103, -44, 1.15], ['whale', 92, -36, 1.1], ['ship', -14, -45, 1], ['whale', -165, 45, .8]],
+const WORLD = { id: 'world', name: 'World', cables: 32, S: .064, LON0: -112, LAT0: 10, B: [-292, 68, -58.5, 69], wrap: true, seg: .6, relax: 26, clear: .085, geo: true, compass: [.46, .88], ink: [['whale', 92, -36, 1.1], ['ship', -98, -46, .85], ['whale', -165, 45, .8]],
   ports: `bom|Mumbai|72.6|18.8|t
 cmb|Colombo|79.7|6.4|b
 jkt|Jakarta|106.6|-6.7|b|g
@@ -93,7 +93,7 @@ mru|Mauritius|57.5|-20.2|t|i
 mus|Muscat|59.4|23.4|l`,
   edges: `nyc-stj mia-nyc sju-nyc sju-mia mia-nol ccs-sju ccs-pan mia-pan nyc-azo stj-sou stj-azo stj-rey rey-brg brg-sou sou-lis lis-azo*2 lis-can azo-can can-dak can-sju sju-dak dak-lag dak-rec*2 rec-lag ccs-rec rec-rio rio-bue bue-hor bue-cpt rio-cpt*2 rio-lua lag-lua lua-cpt hor-cpt val-hor lim-val pan-lim pan-gal gal-lim gal-aca aca-pan aca-sfo sfo-sea sea-anc anc-tyo sea-tyo sfo-hnl*2 sea-hnl hnl-tyo*2 hnl-aca hnl-tah hnl-fij hnl-gum*2 gum-tyo gum-hkg gum-fij tyo-sha sha-hkg hkg-mnl mnl-jkt jkt-drw jkt-per jkt-cmb cmb-per cmb-bom per-syd*2 syd-akl*2 syd-fij akl-fij akl-tah fij-tah tah-eas tah-gal eas-gal eas-lim eas-val akl-hor cpt-mom cpt-mru mru-mom mom-mus mom-bom mus-bom mru-cmb mru-per`,
   contracts: `nyc-sou nyc-tyo nyc-rio nyc-lag sfo-syd sfo-hkg sfo-sju sea-mnl sea-akl anc-gum anc-lim mia-lis mia-cpt mia-hnl nol-sou nol-dak stj-can stj-brg rey-sju rey-dak sou-rec sou-cpt lis-rio lis-pan azo-lag brg-can lua-bue lag-bom rio-mom bue-mru val-syd val-pan hor-lag lim-hnl lim-akl gal-tyo aca-fij aca-hor eas-hnl tah-drw tah-aca hnl-hkg hnl-jkt fij-per akl-hkg syd-tyo syd-cmb drw-sha per-cpt jkt-tyo cmb-mus cmb-hkg mnl-bom sha-per tyo-aca mus-cpt mru-jkt bom-gum can-ccs cpt-syd`,
-  places: [['North America', -96, 53, .95], ['South America', -53, -17, .75], ['Africa', 20, 13, .95], ['Europe', 24, 50, .75], ['Asia', 108, 54.5, 1], ['Australia', 133, -17.8, .75], ['Greenland', -42, 68, .5], ['Pacific Ocean', -130, 6, 1.3], ['Atlantic Ocean', -19, -13, .8], ['Indian Ocean', 89, -46, .8]] };
+  places: [['North America', -96, 53, .95], ['South America', -57, -19.5, .5], ['Africa', 20, 13, .95], ['Europe', 24, 50, .75], ['Asia', 108, 54.5, 1], ['Australia', 133, -17.8, .75], ['Greenland', -42, 68, .5], ['Pacific Ocean', -130, 6, 1.3], ['Atlantic Ocean', -19, -45.5, .9], ['Indian Ocean', 89, -46, .8]] };
 
 // Painted terrain, shared by both maps. blobs: kind, lon, lat, half-width and half-height in degrees. ranges: mountain chains as lon,lat pairs.
 // Landmarks and wildlife, by map: picture, lon, lat, size in board units.
@@ -128,7 +128,6 @@ for (const g of (f.features || [f])) for (const poly of g.geometry.type === 'Pol
 
 // ---- country borders, drawn faintly on the land ----
 const ct = JSON.parse(fs.readFileSync(new URL('../node_modules/world-atlas/countries-50m.json', import.meta.url)));
-const BORDERS = mesh(ct, ct.objects.countries, (a, b) => a !== b).coordinates.flatMap((l) => (wrap && l.some((q) => q[0] > B[1]) && l.some((q) => q[0] <= B[1]) ? [0, -360] : [wrap && l[0][0] > B[1] ? -360 : 0]).map((o) => simp(l.filter((q) => q[0] + o > B[0] && q[0] + o < B[1] && q[1] > B[2] && q[1] < B[3]).map(([x, y]) => [px(x + o), pz(y)]), .03))).filter((l) => l.length > 1 && lenAll(l) > .12).map((l) => l.flat().map((n) => Math.round(n * 100) / 100));
 
 // ---- water grid with distance to shore ----
 const G = .025, NX = Math.ceil((X1 - X0) / G), NZ = Math.ceil((Z1 - Z0) / G), id = (i, j) => j * NX + i, land = new Uint8Array(NX * NZ);
@@ -215,7 +214,6 @@ export default {
   ROUTES: ${list(R)},
   CONTRACTS: ${list(T)},
   LAND: ${list(LAND.map((p) => p.flat()))},
-  BORDERS: ${list(BORDERS)},
   SIGHTS: ${list(SIGHTS[cfg.id].map(([k, lo, la, z]) => [k, r3(px(lonOf(lo))), r3(pz(la)), z]))},
   INK: ${list(cfg.ink.map(([k, lo, la, s]) => [k, r3(px(lonOf(lo))), r3(pz(la)), s]))},
   PLACES: ${list(cfg.places.map(([t, lo, la, s]) => ({ t, x: r3(px(lonOf(lo))), z: r3(pz(la)), s, sea: t.includes('Ocean') })))},

@@ -10,6 +10,13 @@ MAPS = {'world': (.064, -112, 10, (-292, 68, -58.5, 69), 5120, 3072), 'atlantic'
 merc = lambda lat: np.degrees(np.log(np.tan(np.pi / 4 + np.radians(lat) / 2)))
 unmerc = lambda m: np.degrees(2 * np.arctan(np.exp(np.radians(m))) - np.pi / 2)
 hexc = lambda h: np.array([int(h[i:i + 2], 16) for i in (5, 3, 1)], f32)
+def gouache(img, size, keep):
+    """Real relief turned into brushwork: flat dabs of color, a little of the true detail kept, and paper grain."""
+    u = np.clip(img, 0, 255).astype(np.uint8); soft = cv2.edgePreservingFilter(u, flags=1, sigma_s=14, sigma_r=.22)
+    d = cv2.xphoto.oilPainting(soft, size, 1).astype(f32) * .55 + cv2.xphoto.oilPainting(soft, size * 2, 1).astype(f32) * .45; d = cv2.GaussianBlur(d, (0, 0), .9)
+    n = np.random.default_rng(3).normal(0, 1, u.shape[:2]).astype(f32); grain = cv2.GaussianBlur(n, (0, 0), 1.1) * 3.2 + cv2.GaussianBlur(n, (9, 1), 0) * 1.4 + cv2.resize(cv2.GaussianBlur(cv2.resize(n, None, fx=.05, fy=.05, interpolation=cv2.INTER_NEAREST), (0, 0), 2.2), u.shape[1::-1], interpolation=cv2.INTER_CUBIC) * 14
+    return d * (1 - keep) + img * keep + grain[..., None]
+
 relief = cv2.imread(D + '/shadedrelief.jpg'); etopo = cv2.imread(D + '/etopo1.jpg')
 geo = lambda n: json.load(open(f'{D}/{n}.json'))['features']
 
@@ -43,22 +50,22 @@ for name, (S, LON0, LAT0, B, WL, WS) in MAPS.items():
     # grade by climate: how green, how sandy and how icy the source is, onto the game's own palette
     b, g, r = cv2.split(tone); L = (b + g + r) / 3; warm = np.clip((r - g) / 34 + .32, 0, 1); ice = np.clip((L - 205) / 28, 0, 1) * np.clip((b - r + 14) / 20, 0, 1); hi = np.clip((L - 120) / 90, 0, 1)
     mix = lambda p, q, t: p + (q - p) * t[..., None]
-    green = mix(np.broadcast_to(hexc('#4f9440'), a.shape), np.broadcast_to(hexc('#a5c765'), a.shape), hi); sand = mix(np.broadcast_to(hexc('#c48f58'), a.shape), np.broadcast_to(hexc('#ecd3a0'), a.shape), hi)
+    green = mix(np.broadcast_to(hexc('#5b8c4a'), a.shape), np.broadcast_to(hexc('#abc274'), a.shape), hi); sand = mix(np.broadcast_to(hexc('#c79a63'), a.shape), np.broadcast_to(hexc('#ecd5a6'), a.shape), hi)
     out = mix(green, sand, warm); lat = unmerc(m0 + (np.arange(h) + .5) / h * (m1 - m0)); cold = np.clip((np.abs(lat) - 58) / 14, 0, 1).astype(f32)[:, None] * np.ones((1, w), f32)
     out = mix(out, np.broadcast_to(hexc('#dfe6d2'), a.shape), cold * .62); out = mix(out, np.broadcast_to(hexc('#fbfdff'), a.shape), ice)
-    out = out * (1 + np.clip(shade / 70, -.36, .2) * .85)[..., None]; out = out * .84 + a * .16
+    out = out * (1 + np.clip(shade / 70, -.3, .2) * .8)[..., None]; out = out * .9 + a * .1; out = gouache(out, max(3, round(w / 1000)), .3)
     # rivers and lakes
     wat = np.zeros((h, w), np.uint8); rim = np.zeros((h, w), np.uint8)
     for ft in geo('ne_50m_rivers_lake_centerlines'):
         sr = ft['properties'].get('scalerank', 9)
-        if sr > (5 if name == 'world' else 6) or 'Lake' in str(ft['properties'].get('featurecla')): continue
-        wd = max(1, round((3.6 - sr * .42) * w / 5120 * (1 if name == 'world' else 1.9)))
+        if sr > (3 if name == 'world' else 4) or 'Lake' in str(ft['properties'].get('featurecla')): continue
+        wd = max(1, round((3.2 - sr * .45) * w / 5120 * (1 if name == 'world' else 1.9)))
         for l in lines(ft['geometry']):
             if len(l) > 1:
                 for off in (-360, 0):
                     p = np.round((pix(l, w) + [off * w / (B[1] - B[0]), 0]) * 16).astype(np.int32); cv2.polylines(rim, [p], False, 255, wd + 2, cv2.LINE_AA, 4); cv2.polylines(wat, [p], False, 255, wd, cv2.LINE_AA, 4)
     poly(wat, geo('ne_50m_lakes'), w, 255, lambda p: p.get('scalerank', 9) <= 4); rim = np.maximum(rim, cv2.dilate(wat, np.ones((3, 3), np.uint8)))
-    out = mix(out, out * .72, rim.astype(f32) / 255); out = mix(out, np.broadcast_to(hexc('#3f97cf'), a.shape), wat.astype(f32) / 255 * .95)
+    out = mix(out, out * .86, rim.astype(f32) / 255); out = mix(out, np.broadcast_to(hexc('#5c9db8'), a.shape), wat.astype(f32) / 255 * .8)
     far = cv2.distanceTransform((~solid).astype(np.uint8), cv2.DIST_L2, 5) > w / 130; out[far] = hexc('#79ad55') # open water is never seen on this layer
     cv2.imwrite(f'{OUT}/{name}-land.webp', np.clip(out, 0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 80])
 
@@ -67,8 +74,8 @@ for name, (S, LON0, LAT0, B, WL, WS) in MAPS.items():
     _, lab = cv2.distanceTransformWithLabels((~solid).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
     ys, xs = np.nonzero(solid); idx = np.zeros(lab.max() + 1, np.int64); idx[lab[ys, xs]] = ys * w + xs; a = im.reshape(-1, 3)[idx[lab]].reshape(h, w, 3).astype(f32)
     shallow = cv2.GaussianBlur(np.clip((a[..., 1] * .75 + a[..., 2] * .25) / 215, 0, 1), (0, 0), w / 900); lum = a.mean(2); shade = lum - cv2.GaussianBlur(lum, (0, 0), w / 260); shade = cv2.GaussianBlur(shade, (0, 0), w / 3400)
-    stops = [(0, '#0a3f86'), (.35, '#0f55a4'), (.6, '#1768b8'), (.8, '#2b8ccb'), (1, '#55b9dd')]; out = np.stack([np.interp(shallow, [s for s, _ in stops], [hexc(c)[i] for _, c in stops]) for i in range(3)], 2).astype(f32)
-    out = out * (1 + np.clip(shade / 95, -.3, .3) * .8)[..., None]
+    stops = [(0, '#14406e'), (.35, '#1b5285'), (.6, '#256798'), (.8, '#4590b2'), (1, '#83c0c6')]; out = np.stack([np.interp(shallow, [s for s, _ in stops], [hexc(c)[i] for _, c in stops]) for i in range(3)], 2).astype(f32)
+    out = out * (1 + np.clip(shade / 95, -.3, .3) * .5)[..., None]; out = gouache(out, max(4, round(w / 500)), .15)
     far = cv2.distanceTransform((~solid).astype(np.uint8), cv2.DIST_L2, 5) > w / 100; out[far] = hexc('#2b8ccb')
     cv2.imwrite(f'{OUT}/{name}-sea.webp', np.clip(out, 0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 78])
     print(name, WL, h)

@@ -13,10 +13,10 @@ const smooth = (t) => t * t * (3 - 2 * t);
 
 // Routes come from the map as points over open water. Everything drawn on a route (slots, cable, ship, sparks) follows them.
 // WRAP is the width of a map whose left and right edges join up, or 0. "over" routes run past an edge; `pos` brings a point back onto the board.
-let BOUNDS, CITIES, CITY, ROUTES, LAND, PLACES, LINES, WRAP, COMPASS, INK, BORDERS, SIGHTS, mapName, W, H, CX, CZ;
+let BOUNDS, CITIES, CITY, ROUTES, LAND, PLACES, LINES, WRAP, COMPASS, INK, SIGHTS, mapName, W, H, CX, CZ;
 const home1 = (p) => { if (WRAP) { if (p.x < BOUNDS.x0) p.x += WRAP; else if (p.x > BOUNDS.x1) p.x -= WRAP; } return p; };
 function useMap(m) {
-  ({ BOUNDS, CITIES, CITY, ROUTES, LAND, PLACES, wrap: WRAP, compass: COMPASS, INK, BORDERS, SIGHTS, id: mapName } = m); W = BOUNDS.x1 - BOUNDS.x0; H = BOUNDS.z1 - BOUNDS.z0; CX = (BOUNDS.x0 + BOUNDS.x1) / 2; CZ = (BOUNDS.z0 + BOUNDS.z1) / 2;
+  ({ BOUNDS, CITIES, CITY, ROUTES, LAND, PLACES, wrap: WRAP, compass: COMPASS, INK, SIGHTS, id: mapName } = m); W = BOUNDS.x1 - BOUNDS.x0; H = BOUNDS.z1 - BOUNDS.z0; CX = (BOUNDS.x0 + BOUNDS.x1) / 2; CZ = (BOUNDS.z0 + BOUNDS.z1) / 2;
   LINES = ROUTES.map((r) => {
   const c = new THREE.CatmullRomCurve3([], false, 'centripetal'); for (let i = 0; i < r.path.length; i += 2) c.points.push(V(r.path[i], 0, r.path[i + 1]));
   c.arcLengthDivisions = 200; const L = c.getLength(), trim = .18 / L, n = Math.ceil(L / .06);
@@ -46,15 +46,13 @@ function painted(kind, w, base, over) {
 }
 function landTexture() {
   return painted('land', small ? 2560 : WRAP ? 5120 : 3072, '#7fb257', (g, S) => {
-    const k = WRAP ? 1 : 1.35, X = (x) => (x - BOUNDS.x0) * S, Z = (z) => (z - BOUNDS.z0) * S;
-    g.save(); g.strokeStyle = 'rgba(58,34,12,.38)'; g.lineWidth = S * .011 * k; g.setLineDash([S * .045 * k, S * .03 * k]); for (const l of BORDERS) { g.beginPath(); for (let i = 0; i < l.length; i += 2) g[i ? 'lineTo' : 'moveTo'](X(l[i]), Z(l[i + 1])); g.stroke(); } g.restore();
-    const l = landPath(S); g.save(); g.clip(l); g.lineJoin = 'round'; g.strokeStyle = 'rgba(250,232,184,.4)'; g.lineWidth = S * .07 * k; g.stroke(l); g.strokeStyle = '#f7e8bd'; g.lineWidth = S * .03 * k; g.stroke(l); g.restore();
+    const k = WRAP ? 1 : 1.35;
+    const l = landPath(S); g.save(); g.clip(l); g.lineJoin = 'round'; g.strokeStyle = 'rgba(244,228,186,.45)'; g.lineWidth = S * .075 * k; g.stroke(l); g.strokeStyle = 'rgba(248,234,198,.8)'; g.lineWidth = S * .026 * k; g.stroke(l); g.restore();
   });
 }
 // White ink drawings for the emptier stretches of ocean.
 const INKS = {
   whale: 'M-46 8C-44-14-20-24 6-20C24-17 34-8 42-10C48-12 48-22 58-26C58-18 56-12 52-8C58-8 64-10 70-8C66 0 56 2 48 0C38 14 14 20-10 20C-30 20-44 18-46 8zM-34 4a2 2 0 1 0 .1 0zM-46 10q14 6 30 2M-14 16q4 12-6 18q-4-8-4-16M-18-26q-2-10-12-10M-18-26q0-12 10-14',
-  serpent: 'M-70 14q-2-26 14-30q14-2 14 10l-10-2q-2 2-4 8q4 8 2 14M-46 14q4-34 22-34t22 34M-34 14q2-20 10-20t10 20M8 14q3-26 17-26t17 26M18 14q2-14 7-14t7 14M50 14q2-18 14-18q8 0 8 8l-6-3q-4 4-4 13M-80 18q8-5 16 0t16 0t16 0t16 0t16 0t16 0t16 0t16 0t16 0t16 0M-58-10a1.6 1.6 0 1 0 .1 0z',
   ship: 'M-36 12h72q-6 18-16 20h-42q-10-4-14-20zM-14 12v-50M14 12v-58M-14-36q18 8 0 18q20 8 0 24M14-44q22 10 0 24q24 10 0 28M14 -46l14-4l-14-4M-36 12l-12-14M-52 34q8-5 16 0t16 0t16 0t16 0t16 0t16 0t10-2',
 };
 
@@ -63,15 +61,11 @@ function seaTexture() {
     const land = landPath(S);
     // chart lines
     g.strokeStyle = 'rgba(255,255,255,.075)'; g.lineWidth = 2; const step = S * (WRAP ? 1.92 : 1.72); g.beginPath(); for (let x = step / 2; x < w; x += step) { g.moveTo(x, 0); g.lineTo(x, h); } for (let y = step / 2; y < h; y += step) { g.moveTo(0, y); g.lineTo(w, y); } g.stroke();
-    g.save(); g.strokeStyle = 'rgba(255,255,255,.36)'; g.lineCap = g.lineJoin = 'round'; for (const [k, x, z, m] of INK) { g.save(); g.translate((x - BOUNDS.x0) * S, (z - BOUNDS.z0) * S); const q = S * .0105 * m; g.scale(q, q); g.lineWidth = 2.4; g.stroke(new Path2D(INKS[k])); g.restore(); } g.restore();
+    g.save(); g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineCap = g.lineJoin = 'round'; for (const [k, x, z, m] of INK) { g.save(); g.translate((x - BOUNDS.x0) * S, (z - BOUNDS.z0) * S); const q = S * .0105 * m; g.scale(q, q); g.lineWidth = 2.4; g.stroke(new Path2D(INKS[k])); g.restore(); } g.restore();
     g.lineJoin = 'round';
-    // a soft glow of shallows, then a thin line of surf
-    for (let i = 10; i > 0; i--) { g.strokeStyle = 'rgba(96,200,232,.075)'; g.lineWidth = i * (WRAP ? .03 : .046) * S; g.stroke(land); }
-    g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = .05 * S; g.stroke(land);
-    // compass rose
-    g.save(); g.translate(w * COMPASS[0], h * COMPASS[1]); if (WRAP) g.scale(1.15, 1.15); g.fillStyle = 'rgba(255,255,255,.7)'; g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 3;
-    g.beginPath(); g.arc(0, 0, 46, 0, 7); g.stroke();
-    for (let i = 0; i < 8; i++) { g.beginPath(); const r = i % 2 ? 34 : 66; g.moveTo(0, -r); g.lineTo(8, -10); g.lineTo(-8, -10); g.fill(); g.rotate(Math.PI / 4); } g.restore();
+    // a pale wash of shallows, then an inked shoreline
+    for (let i = 10; i > 0; i--) { g.strokeStyle = 'rgba(190,228,226,.075)'; g.lineWidth = i * (WRAP ? .03 : .046) * S; g.stroke(land); }
+    g.strokeStyle = '#22384a'; g.lineWidth = (WRAP ? .032 : .042) * S; g.stroke(land);
   });
 }
 // Landmarks look like die-cut pieces: the picture with a cream edge and a soft shadow.
@@ -83,7 +77,7 @@ function sticker(im) {
 const glowTex = () => tex(canvas(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.25, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }));
 
 function slotTexture(c, bright) {
-  const k = CARD[c], ink = new THREE.Color(c === '*' ? '#a9bfc0' : k.hex); if (!bright) ink.lerp(new THREE.Color('#5d7486'), .26).multiplyScalar(.86);
+  const k = CARD[c], ink = new THREE.Color(c === '*' ? '#c3c9ce' : k.hex); if (!bright) ink.lerp(new THREE.Color('#6d7f8c'), .14).multiplyScalar(.92);
   return tex(canvas(160, 48, (g) => {
     g.beginPath(); g.roundRect(2, 2, 156, 44, 12); g.fillStyle = c === 'K' || c === 'B' ? '#ffffff' : '#07203f'; g.fill();
     g.beginPath(); g.roundRect(7, 7, 146, 34, 8); g.fillStyle = '#' + ink.getHexString(); g.fill();
@@ -142,7 +136,7 @@ export class Board {
     this.scene?.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); } });
     this.owner = ROUTES.map(() => -1); this.lines = {}; this.anims.clear(); this.ready = new Set(); this.places = null; this.trouble = null; this.aims = null; this.aimKey = ''; this.touched = false;
     this.clip = WRAP ? [new THREE.Plane(V(1, 0, 0), -BOUNDS.x0), new THREE.Plane(V(-1, 0, 0), BOUNDS.x1)] : null;
-    const S = this.scene = new THREE.Scene(); S.background = new THREE.Color('#070f0d');
+    const S = this.scene = new THREE.Scene(); S.background = new THREE.Color('#0c0704');
     S.add(new THREE.HemisphereLight('#fff3da', '#1d5361', 1.9));
     const sun = new THREE.DirectionalLight('#ffe9c2', 2.4); sun.position.set(CX - 7, 11, CZ - 6); sun.target.position.set(CX, 0, CZ); sun.castShadow = true;
     const sx = W / 2 + 4, sz = H / 2 + 4; sun.shadow.mapSize.set(WRAP ? 4096 : 2048, 2048); Object.assign(sun.shadow.camera, { left: -sx, right: sx, top: sz, bottom: -sz, near: 1, far: 34 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .01; S.add(sun, sun.target);
@@ -153,7 +147,7 @@ export class Board {
     this.table(S, flat);
     const ripple = tex(canvas(256, 256, (g) => { g.strokeStyle = 'rgba(220,242,255,.95)'; g.lineWidth = 2.6; g.lineCap = 'round'; for (let i = 0; i < 26; i++) { const x = (i * 97) % 256, y = (i * 61) % 256, w = 14 + (i * 13) % 26; for (const ox of [0, -256]) { g.beginPath(); g.moveTo(x + ox, y); g.quadraticCurveTo(x + ox + w / 4, y - 8, x + ox + w / 2, y); g.quadraticCurveTo(x + ox + w * .75, y - 8, x + ox + w, y); g.stroke(); } } }));
     ripple.wrapS = ripple.wrapT = THREE.RepeatWrapping; ripple.repeat.set(Math.round(W / 2.1), Math.round(H / 2.1)); this.ripple = ripple;
-    const rp = new THREE.Mesh(flat(W, H), new THREE.MeshBasicMaterial({ map: ripple, transparent: true, opacity: .15, depthWrite: false })); rp.position.set(CX, .012, CZ); S.add(rp);
+    const rp = new THREE.Mesh(flat(W, H), new THREE.MeshBasicMaterial({ map: ripple, transparent: true, opacity: .055, depthWrite: false })); rp.position.set(CX, .012, CZ); S.add(rp);
     const landMap = landTexture(), landTop = new THREE.MeshStandardMaterial({ map: landMap, roughness: .95 }), grass = new THREE.MeshStandardMaterial({ color: '#7fae5c', roughness: .95 }), sand = new THREE.MeshStandardMaterial({ color: '#efdcaa', roughness: 1 }), landSide = new THREE.MeshStandardMaterial({ color: '#d9bd84', roughness: 1 });
     landMap.repeat.set(1 / W, 1 / H); landMap.offset.set(-BOUNDS.x0 / W, BOUNDS.z1 / H);
     for (const p of LAND) {
@@ -165,7 +159,7 @@ export class Board {
     const mats = { dull: {}, bright: {} }; this.slotMats = []; for (const k in mats) for (const c of Object.keys(CARD)) this.slotMats.push(mats[k][c] = new THREE.MeshBasicMaterial({ map: slotTexture(c, k === 'bright'), transparent: true, toneMapped: false, side: THREE.DoubleSide }));
     this.slot = ROUTES.map((r) => {
       const pair = [mats.dull[r.color], mats.bright[r.color]].map((q) => { if (!r.over) return q; q = q.clone(); q.clippingPlanes = this.clip; this.slotMats.push(q); return q; }), mat = pair[0];
-      const m = new THREE.Mesh(strip(LINES[r.id], Array.from({ length: r.len }, (_, i) => [(i + .05) / r.len, (i + .95) / r.len]), .064, SLOT_Y), mat); m.renderOrder = 1;
+      const m = new THREE.Mesh(strip(LINES[r.id], Array.from({ length: r.len }, (_, i) => [(i + .05) / r.len, (i + .95) / r.len]), .07, SLOT_Y), mat); m.renderOrder = 1;
       const g = new THREE.Group(); g.add(...this.copies(r, m)); g.userData.pair = pair; S.add(g); return g; });
     // landmarks: flat pictures lying just above the land, under the cables
     for (const [k, x, z, q] of [...SIGHTS].sort((a, b) => a[2] - b[2])) {
@@ -190,8 +184,8 @@ export class Board {
   paintPlaces() { // names painted on the chart
     if (this.places) { this.scene.remove(this.places); this.places.children.forEach((m) => m.material.map.dispose()); } const G = this.places = new THREE.Group(); this.scene.add(G);
     for (const p of PLACES) {
-      const cv = canvas(900, 110, (g) => { g.font = '400 76px Righteous, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; if ('letterSpacing' in g) g.letterSpacing = '5px'; if (!p.sea) { g.strokeStyle = 'rgba(255,248,222,.85)'; g.lineWidth = 12; g.strokeText(p.t, 450, 58); } g.fillStyle = p.sea ? '#d8eeff' : '#3a2a14'; g.fillText(p.t, 450, 58); });
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6 * p.s, .318 * p.s).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(cv), transparent: true, opacity: p.sea ? .6 : .92, depthWrite: false })); m.position.set(p.x, p.sea ? .02 : .066, p.z); G.add(m);
+      const cv = canvas(1200, 120, (g) => { g.font = p.sea ? 'italic 400 74px Jost, sans-serif' : '600 62px Jost, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; if ('letterSpacing' in g) g.letterSpacing = p.sea ? '10px' : '16px'; const t = p.sea ? p.t : p.t.toUpperCase(); if (!p.sea) { g.strokeStyle = 'rgba(246,234,200,.5)'; g.lineWidth = 9; g.strokeText(t, 600, 62); } g.fillStyle = p.sea ? '#d5e6ee' : '#4b3b20'; g.fillText(t, 600, 62); }), q = (WRAP ? 1.45 : 1.2) * (p.sea ? Math.max(p.s, .9) : p.s);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2 * q, .32 * q).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(cv), transparent: true, opacity: p.sea ? .55 : .78, depthWrite: false })); m.position.set(p.x, p.sea ? .02 : .066, p.z); G.add(m);
     }
   }
   // A route that runs off the edge is drawn twice more, one board-width to each side, and trimmed at the frame.
@@ -199,13 +193,13 @@ export class Board {
   // A chart on dark baize under one warm lamp: cream margin with a degree scale, a brass rule, a soft shadow. No props.
   table(S, flat) {
     const put = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); S.add(m); return m; }, paint = (map, o = {}) => new THREE.MeshBasicMaterial({ map, toneMapped: false, ...o });
-    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const weave = tex(canvas(256, 256, (g) => { g.fillStyle = '#808080'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 9000; i++) { const v = rnd() < .5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${.05 + rnd() * .1})`; const up = rnd() < .5; g.fillRect(rnd() * 256, rnd() * 256, up ? 1 : 3, up ? 3 : 1); } })); weave.wrapS = weave.wrapT = THREE.RepeatWrapping; weave.repeat.set(26, 26);
-    const lamp = tex(canvas(1024, 1024, (g) => { const at = (x, z) => [(x / 60 + .5) * 1024, (z / 60 + .5) * 1024], [x, y] = at(-W * .34, -H * .42), q = g.createRadialGradient(x, y, 10, x, y, 430); q.addColorStop(0, '#2f5a4c'); q.addColorStop(.3, '#1b3b33'); q.addColorStop(.62, '#10231f'); q.addColorStop(1, '#070f0d'); g.fillStyle = q; g.fillRect(0, 0, 1024, 1024); }));
+    const lamp = tex(canvas(1024, 1024, (g) => { const at = (x, z) => [(x / 60 + .5) * 1024, (z / 60 + .5) * 1024], [x, y] = at(-W * .34, -H * .42), q = g.createRadialGradient(x, y, 10, x, y, 430); q.addColorStop(0, '#4a3120'); q.addColorStop(.3, '#33211a'); q.addColorStop(.62, '#1f140e'); q.addColorStop(1, '#0c0704'); g.fillStyle = q; g.fillRect(0, 0, 1024, 1024); }));
     put(flat(60, 60), paint(lamp), CX, -.4, CZ);
-    const grain = new THREE.MeshBasicMaterial({ map: weave, transparent: true, opacity: .07, depthWrite: false, toneMapped: false }); put(flat(60, 60), grain, CX, -.397, CZ);
+    // The painted walnut table and compass: shown once their pictures have loaded.
+    const picture = (name, geo, x, y, z, o) => { const m = put(geo, paint(null, o), x, y, z); m.visible = false; new THREE.TextureLoader().load(new URL(`../img/${name}.webp`, import.meta.url).href, (t) => { if (this.scene !== S) return t.dispose(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; m.material.map = t; m.material.needsUpdate = true; m.visible = true; }); };
+    const tw = Math.max(W * 1.6, H * 2.9); picture('table', flat(tw, tw * 9 / 16), CX, -.397, CZ); const cs = WRAP ? 1.15 : .95; picture('compass', flat(cs, cs), BOUNDS.x0 + W * COMPASS[0], .022, BOUNDS.z0 + H * COMPASS[1], { transparent: true, opacity: .92, depthWrite: false });
     const fall = tex(canvas(512, 256, (g) => { g.filter = 'blur(15px)'; g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(40, 34, 432, 188); })); put(flat((W + .7) * 512 / 432, (H + .7) * 256 / 188), paint(fall, { transparent: true, depthWrite: false }), CX + .2, -.39, CZ + .26);
-    const M = .2, rule = .045, solid = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: .6 });
+    const M = .25, rule = .045, solid = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: .6 });
     put(new THREE.BoxGeometry(W + 2 * (M + rule), .3, H + 2 * (M + rule)), solid('#b88a3e'), CX, -.17, CZ);
     const px = 90, w = Math.round((W + 2 * M) * px), h = Math.round((H + 2 * M) * px), margin = tex(canvas(w, h, (g) => {
       const m = M * px; g.fillStyle = '#f1e6cc'; g.fillRect(0, 0, w, h); g.fillStyle = '#0e1b2e'; const a = m * .5, t = m * .26, step = px * .5;
@@ -220,8 +214,7 @@ export class Board {
     const w = Math.ceil(g.measureText(c.name).width) + 14; cv.width = w; cv.height = 42; g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round';
     g.strokeStyle = 'rgba(6,20,40,.92)'; g.lineWidth = 8; g.strokeText(c.name, 7, 22); g.fillStyle = '#fff8e6'; g.fillText(c.name, 7, 22);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(cv), sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false })); s.userData = { w, h: 42 }; s.renderOrder = 6;
-    const m = { l: [1.09, .5], r: [-.09, .5], t: [.5, -.3], b: [.5, 1.3] }[c.side]; if (c.side === 'l' || c.side === 'r') m[0] = c.side === 'l' ? 1 + 18 / w : -18 / w;
-    s.center.set(m[0], m[1]); s.position.set(c.x, .2, c.z); this.scene.add(s); return s;
+    s.position.set(c.x, .2, c.z); this.scene.add(s); return s;
   }
 
   // Crowded names wait until you zoom in. Cities in your contracts always win the space.
@@ -234,6 +227,24 @@ export class Board {
   }
   relabel() { if (!this.scene) return; this.paintPlaces(); for (const c of CITIES) { const o = this.city[c.id]; this.scene.remove(o.label); o.label.material.map.dispose(); o.label = this.label(c); } this.resize(); }
 
+  // Every label tries eight spots around its city and takes the one that covers the least: other labels, cities, routes, pictures.
+  placeLabels(unit) { // unit: board units per pixel when the whole map is in view
+    const px = this.labelPx / 30, done = [], cars = LINES.flatMap((L) => L.pts.filter((_, i) => i % 3 === 0)), near = { r: [1, 0], l: [-1, 0], t: [0, 1], b: [0, -1] };
+    for (const c of [...CITIES].sort((a, b) => a.x - b.x)) {
+      const s = this.city[c.id].label, w = s.userData.w * px, h = s.userData.h * px * .8; let best = null, low = 1e9;
+      for (const [ux, uy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const dx = ux * (w / 2 + (uy ? -4 : 8)), dy = uy * (h / 2 + (ux ? 5 : 9)), X = c.x + dx * unit, Z = c.z - dy * unit, hw = w / 2 * unit, hh = h / 2 * unit, over = (x, z, m = 0) => Math.max(0, hw + m - Math.abs(x - X)) * Math.max(0, hh + m - Math.abs(z - Z));
+        let k = near[c.side][0] === ux && near[c.side][1] === uy ? 0 : ux && uy ? .8 : .5;
+        for (const p of cars) if (Math.abs(p.x - X) < hw && Math.abs(p.z - Z) < hh * .9) k += .5;
+        for (const o of CITIES) if (o !== c && over(o.x, o.z, .1)) k += 9;
+        for (const [, x, z, q] of SIGHTS) if (Math.abs(x - X) < hw + q * .4 && Math.abs(z - Z) < hh + q * .4) k += 2.5;
+        for (const o of done) if (Math.abs(o.X - X) < o.hw + hw && Math.abs(o.Z - Z) < o.hh + hh) k += 14;
+        if (X - hw < BOUNDS.x0 - .15 || X + hw > BOUNDS.x1 + .15 || Z - hh < BOUNDS.z0 || Z + hh > BOUNDS.z1) k += 6;
+        if (k < low) { low = k; best = { X, Z, hw, hh, dx, dy }; }
+      }
+      done.push(best); s.center.set(.5 - best.dx / w, .5 - best.dy / (s.userData.h * px));
+    }
+  }
   resize() {
     if (!this.scene) return; const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return;
     this.renderer.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
@@ -244,6 +255,7 @@ export class Board {
     if (l || r || it || b) this.cam.setViewOffset(w, h, (r - l) / 2, (b - it) / 2, w, h); else this.cam.clearViewOffset();
     const t = Math.tan(this.cam.fov * Math.PI / 360), tall = (H / 2 + .42) / (t * ih / h), across = (W / 2 + .36) / (t * iw / h); this.far = Math.max(tall, across) + .9; this.ctl.maxDistance = this.far;
     this.start = across > tall * 1.7 ? tall + .9 : this.far; // on a phone the world opens zoomed in, ready to slide
+    this.labelPx = px; this.placeLabels(2 * t * this.far / h);
     if (!this.touched) this.home(true);
   }
   setInset(l, r, t = 0, b = 0) { const n = { l, r, t, b }; if (JSON.stringify(n) === JSON.stringify(this.inset)) return; this.inset = n; this.resize(); }
