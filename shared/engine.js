@@ -12,7 +12,7 @@ export const GUARD = 2;                        // matching cards to protect a ca
 export const MEND = 3;                         // matching cards to mend a cut cable, if you have no repair ship
 export const TROUBLE = ['shark', 'storm', 'anchor'];
 const GAP = [0, 0, 4, 3, 3, 3];                 // rounds between warnings, by number of players
-const QUIET_ROUNDS = 3;                        // no trouble until everyone has had this many turns
+export const QUIET_ROUNDS = 8;                        // no trouble until everyone has had this many turns
 const SIZE = { atlantic: [12, 12], world: [16, 16] }; // cards of each color, repair ships
 const MARKET = 5, HAND = 6;
 export const DRAW = 3;                         // cards taken on a drawing turn, unless the room picks 2

@@ -82,15 +82,29 @@ function sticker(im) {
 }
 const glowTex = () => tex(canvas(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.25, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }));
 
-function slotTexture(c) {
-  const k = CARD[c];
+function slotTexture(c, bright) {
+  const k = CARD[c], ink = new THREE.Color(c === '*' ? '#a9bfc0' : k.hex); if (!bright) ink.lerp(new THREE.Color('#5d7486'), .26).multiplyScalar(.86);
   return tex(canvas(160, 48, (g) => {
     g.beginPath(); g.roundRect(2, 2, 156, 44, 12); g.fillStyle = c === 'K' || c === 'B' ? '#ffffff' : '#07203f'; g.fill();
-    g.beginPath(); g.roundRect(7, 7, 146, 34, 8); g.fillStyle = c === '*' ? '#a9bfc0' : k.hex; g.fill();
+    g.beginPath(); g.roundRect(7, 7, 146, 34, 8); g.fillStyle = '#' + ink.getHexString(); g.fill();
     if (c !== '*') { g.translate(80 - 20, 24 - 13); g.scale(1.65, 1.08); g.fillStyle = k.ink; g.globalAlpha = .9; g.fill(new Path2D(k.path), 'evenodd'); }
   }));
 }
 
+// One cable ship stands on every section you own, the way a train car would. Shades are baked in, so the owner's color stays pure.
+const fleets = {}, afloat = {};
+function fleetGeo(seat, mine) {
+  const key = seat + (mine ? 'm' : ''); if (fleets[key]) return fleets[key];
+  const hex = seat === 'cut' ? '#5b646d' : PLAYER[seat], pale = hex === '#ffffff', pos = [], col = [], c = new THREE.Color();
+  const layer = (x0, x1, half, y0, y1, top, bow = 0) => { // pointed at x1 when it has a bow
+    const q = new THREE.Shape(); q.moveTo(x0, -half); q.lineTo(x1 - bow, -half); if (bow) { q.quadraticCurveTo(x1 - bow * .3, -half * .8, x1, 0); q.quadraticCurveTo(x1 - bow * .3, half * .8, x1 - bow, half); } else q.lineTo(x1, half); q.lineTo(x0, half); q.closePath();
+    const g = new THREE.ExtrudeGeometry(q, { depth: y1 - y0, bevelEnabled: false, curveSegments: 5 }).rotateX(-Math.PI / 2).translate(0, y0, 0), p = g.attributes.position, n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); c.set(top); if (n.getY(i) < .5) c.multiplyScalar(.5); col.push(c.r, c.g, c.b); } g.dispose();
+  };
+  layer(-.52, .56, .162, 0, .04, '#06121f', .4); layer(-.485, .515, .138, .03, .07, mine ? (pale ? '#ffc21a' : '#ffffff') : '#06121f', .37); layer(-.44, .46, .108, .06, .2, hex, .33);
+  layer(-.36, -.16, .07, .19, .25, '#0a1a30'); layer(-.31, -.21, .07, .24, .28, pale ? '#c9d3dc' : hex); layer(-.05, .13, .066, .19, .3, pale ? '#0a1a30' : '#ffffff');
+  const g = fleets[key] = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
+}
 function shipModel(hex) {
   const g = new THREE.Group(), m = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: .6 });
   const s = new THREE.Shape(); s.moveTo(-.3, -.1); s.lineTo(.14, -.1); s.quadraticCurveTo(.27, -.07, .36, 0); s.quadraticCurveTo(.27, .07, .14, .1); s.lineTo(-.3, .1); s.closePath();
@@ -148,11 +162,11 @@ export class Board {
     }
 
     // route slots: one curved mesh per route
-    const mats = {}; for (const c of Object.keys(CARD)) mats[c] = new THREE.MeshBasicMaterial({ map: slotTexture(c), transparent: true, toneMapped: false, side: THREE.DoubleSide });
+    const mats = { dull: {}, bright: {} }; this.slotMats = []; for (const k in mats) for (const c of Object.keys(CARD)) this.slotMats.push(mats[k][c] = new THREE.MeshBasicMaterial({ map: slotTexture(c, k === 'bright'), transparent: true, toneMapped: false, side: THREE.DoubleSide }));
     this.slot = ROUTES.map((r) => {
-      let mat = mats[r.color]; if (r.over) { mat = mat.clone(); mat.clippingPlanes = this.clip; }
-      const m = new THREE.Mesh(strip(LINES[r.id], Array.from({ length: r.len }, (_, i) => [(i + .04) / r.len, (i + .96) / r.len]), .08, SLOT_Y), mat); m.renderOrder = 1;
-      const g = new THREE.Group(); g.add(...this.copies(r, m)); S.add(g); return g; });
+      const pair = [mats.dull[r.color], mats.bright[r.color]].map((q) => { if (!r.over) return q; q = q.clone(); q.clippingPlanes = this.clip; this.slotMats.push(q); return q; }), mat = pair[0];
+      const m = new THREE.Mesh(strip(LINES[r.id], Array.from({ length: r.len }, (_, i) => [(i + .05) / r.len, (i + .95) / r.len]), .064, SLOT_Y), mat); m.renderOrder = 1;
+      const g = new THREE.Group(); g.add(...this.copies(r, m)); g.userData.pair = pair; S.add(g); return g; });
     // landmarks: flat pictures lying just above the land, under the cables
     for (const [k, x, z, q] of [...SIGHTS].sort((a, b) => a[2] - b[2])) {
       const im = new Image(), m = new THREE.Mesh(flat(q * 1.06, q * 1.06), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); m.visible = false; m.position.set(x, .07, z); S.add(m);
@@ -251,8 +265,8 @@ export class Board {
     const d = Math.min(this.far, Math.max((z1 - z0 + 2.4) / 2 / (t * this.inner.h / this.inner.H) / open, (x1 - x0 + 2.4) / 2 / (t * this.inner.w / this.inner.H), WRAP ? 13 : 10)); this.touched = true; this.go(V((x0 + x1) / 2, 0, (z0 + z1) / 2 + (1 - open) * d * t), d);
   }
 
-  placeSlots(r, lift = 0) { const m = this.slot[r.id]; m.position.y = lift; m.visible = this.owner[r.id] < 0; }
-  setReady(ids) { for (const id of this.ready) if (!ids.includes(id)) this.placeSlots(ROUTES[id]); this.ready = new Set(ids); if (calm) for (const id of ids) this.placeSlots(ROUTES[id], .09); }
+  placeSlots(r, lift = 0) { const m = this.slot[r.id], mat = m.userData.pair[this.ready.has(r.id) ? 1 : 0]; if (m.children[0].material !== mat) m.children.forEach((q) => { q.material = mat; }); m.position.y = lift; m.visible = this.owner[r.id] < 0; }
+  setReady(ids) { const was = this.ready; this.ready = new Set(ids); for (const id of was) if (!this.ready.has(id)) this.placeSlots(ROUTES[id]); if (calm) for (const id of ids) this.placeSlots(ROUTES[id], .09); }
 
   hit(e) {
     const b = this.renderer.domElement.getBoundingClientRect(), n = new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2);
@@ -264,8 +278,8 @@ export class Board {
   pick(e) { this.onRoute?.(this.hit(e)); }
 
   // Bring the board in line with a new game state; anything in `animate` gets laid by ship.
-  sync(owner, animate = [], faces) {
-    if (faces) this.faces = faces;
+  sync(owner, animate = [], faces, me = -1) {
+    if (faces) this.faces = faces; this.me = me;
     ROUTES.forEach((r) => {
       const was = this.owner[r.id], now = owner[r.id]; if (was === now) return;
       this.owner[r.id] = now; if (this.lines[r.id]) { this.scene.remove(this.lines[r.id].g); this.lines[r.id].g.traverse((o) => o.geometry?.dispose()); delete this.lines[r.id]; }
@@ -275,17 +289,19 @@ export class Board {
   lay(r, seat, animate) {
     const L = LINES[r.id], hex = PLAYER[seat], g = new THREE.Group(), y = .19;
     const path = new THREE.CatmullRomCurve3(Array.from({ length: 41 }, (_, i) => L.at(i / 40).setY(y))), N = 80;
-    // Pure player color on a dark casing, so an owner reads the same on sea and land and never washes out.
-    const flat = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }), tube = new THREE.Mesh(new THREE.TubeGeometry(path, N, .06, 7), flat(hex)); tube.castShadow = true;
-    const rg = strip(L, [[0, 1]], .1, y - .02, N), idx = rg.index.array, glow = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: CASING, side: THREE.DoubleSide, toneMapped: false }));
-    const beads = Array.from({ length: r.len }, (_, i) => { const b = new THREE.Mesh(new THREE.CapsuleGeometry(.125, .1, 3, 12), flat(CASING)), top = new THREE.Mesh(new THREE.CapsuleGeometry(.09, .1, 3, 12), flat(hex)), t = (i + .5) / r.len, d = L.dir(t); top.position.x = .09; b.add(top); b.position.copy(L.at(t).setY(y)); b.rotation.set(0, -Math.atan2(d.z, d.x), Math.PI / 2); return b; });
-    const pulse = this.spark(hex, .3), body = new THREE.Group(); body.add(tube, glow, ...beads); if (r.over) body.traverse((o) => { if (o.material) o.material.clippingPlanes = this.clip; }); const all = this.copies(r, body), show = (f) => all.forEach((c) => c.children.slice(2).forEach((q, i) => { q.visible = f(i); })); g.add(...all, pulse); this.scene.add(g); const face = r.len > 1 ? this.token(seat) : null; if (face) { face.position.copy(L.pos(.5).setY(.36)); g.add(face); } const line = this.lines[r.id] = { g, L, pulse, face, off: (r.id * .37) % 1, y, hex, tube, glow, beads }; if (this.cut?.[r.id]) this.dim(line, true);
+    const flat = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }), tube = new THREE.Mesh(new THREE.TubeGeometry(path, N, .032, 6), flat(hex));
+    const rg = strip(L, [[0, 1]], .058, y - .02, N), idx = rg.index.array, glow = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: CASING, side: THREE.DoubleSide, toneMapped: false }));
+    // where two routes run side by side, each fleet keeps to its own outer lane
+    const key = `${seat}${r.over ? 'o' : ''}`, mat = afloat[key] ||= new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); if (r.over) mat.clippingPlanes = this.clip;
+    const other = r.twin === null ? null : LINES[r.twin], long = Math.min(.66, Math.max(.36, L.L / r.len * .8));
+    const beads = Array.from({ length: r.len }, (_, i) => { const t = (i + .5) / r.len, p = L.at(t).clone(), d = L.dir(t), b = new THREE.Mesh(fleetGeo(seat, seat === this.me), mat); if (other) { const q = other.at(t), dx = p.x - q.x, dz = p.z - q.z, k = .055 / (Math.hypot(dx, dz) || 1); p.x += dx * k; p.z += dz * k; } b.position.copy(p.setY(y - .03)); b.rotation.y = -Math.atan2(d.z, d.x); b.scale.set(long, 1, 1); b.castShadow = true; return b; });
+    const pulse = this.spark(hex, .3), body = new THREE.Group(); body.add(tube, glow, ...beads); if (r.over) for (const o of [tube, glow]) o.material.clippingPlanes = this.clip; const all = this.copies(r, body), show = (f) => all.forEach((c) => c.children.slice(2).forEach((q, i) => { q.visible = f(i); })); g.add(...all, pulse); this.scene.add(g); const face = r.len > 1 ? this.token(seat) : null; if (face) { face.position.copy(L.pos(Math.floor(r.len / 2) / r.len).setY(.5)); g.add(face); } const line = this.lines[r.id] = { g, L, pulse, face, off: (r.id * .37) % 1, y, hex, seat, tube, glow, beads, fresh: 0 }; pulse.visible = false; this.dim(line, !!this.cut?.[r.id]);
     if (!animate) { this.renderer.shadowMap.needsUpdate = true; return; }
     const ship = shipModel(hex); this.scene.add(ship); pulse.visible = false; if (face) face.visible = false; show(() => false); const ti = tube.geometry.index.count, gi = idx.length;
     this.run(.9 + r.len * .22, (t) => {
       const k = smooth(Math.min(1, t / .9)), p = L.pos(k), d = L.dir(k); ship.position.set(p.x, .2 + Math.sin(this.time * 7) * .012, p.z); ship.rotation.y = -Math.atan2(d.z, d.x); ship.scale.setScalar(1.25 * (t < .9 ? Math.min(1, t * 8) : (1 - t) * 10));
       tube.geometry.setDrawRange(0, Math.floor(N * k) * ti / N); rg.setDrawRange(0, Math.floor(N * k) * gi / N); show((i) => k > (i + .5) / r.len);
-    }, () => { this.scene.remove(ship); tube.geometry.setDrawRange(0, Infinity); rg.setDrawRange(0, Infinity); show(() => true); if (this.lines[r.id] === line) { pulse.visible = !this.cut?.[r.id]; if (face) face.visible = !this.cut?.[r.id]; } this.renderer.shadowMap.needsUpdate = true; });
+    }, () => { this.scene.remove(ship); tube.geometry.setDrawRange(0, Infinity); rg.setDrawRange(0, Infinity); show(() => true); if (this.lines[r.id] === line) { line.fresh = this.time + 3.2; if (face) face.visible = !this.cut?.[r.id]; } this.renderer.shadowMap.needsUpdate = true; });
   }
   spark(hex, size) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: new THREE.Color(hex).lerp(new THREE.Color('#fff'), .3), transparent: true, depthTest: false, toneMapped: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(size); s.renderOrder = 4; return s; }
 
@@ -293,7 +309,15 @@ export class Board {
   badge(path, fill, ring, size) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(canvas(128, 128, (g) => { g.beginPath(); g.arc(64, 64, 56, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 9; g.strokeStyle = ring; g.stroke(); g.translate(28, 28); g.scale(3, 3); g.fillStyle = '#fff'; g.fill(new Path2D(path), 'evenodd'); })), depthTest: false, transparent: true, toneMapped: false })); s.scale.setScalar(size); s.renderOrder = 7; return s;
   }
-  dim(line, cut) { const h = cut ? '#5b646d' : line.hex; line.tube.material.color.set(h); line.beads.forEach((b) => b.children[0].material.color.set(h)); line.pulse.visible = !cut; if (line.face) line.face.visible = !cut; }
+  dim(line, cut) {
+    const lit = this.lamp == null || this.lamp === line.seat; line.cutNow = cut; line.tube.material.color.set(cut ? '#5b646d' : line.hex).multiplyScalar(lit ? 1 : .32);
+    const geo = cut ? fleetGeo('cut') : fleetGeo(line.seat, line.seat === this.me); line.g.traverse((o) => { if (o.geometry?.attributes.color) o.geometry = geo; }); if (line.face) line.face.visible = !cut && lit;
+  }
+  // Light up one company's network and turn the rest down. null puts everything back.
+  spotlight(seat) {
+    if ((this.lamp ?? null) === seat || !this.scene) return; this.lamp = seat; for (const m of this.slotMats) m.color.setScalar(seat === null ? 1 : .42);
+    for (const k in afloat) afloat[k].color.setScalar(seat === null || parseInt(k) === seat ? 1 : .32); for (const id in this.lines) this.dim(this.lines[id], this.lines[id].cutNow);
+  }
   // The owner's captain on a small token, one shared picture per seat.
   token(seat) {
     const f = this.faces?.[seat] ?? seat, key = `${seat}:${f}`; this.tokens ||= {};
@@ -302,7 +326,7 @@ export class Board {
       const draw = (g) => { g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fillStyle = CASING; g.fill(); g.beginPath(); g.arc(64, 64, 57, 0, 7); g.fillStyle = PLAYER[seat]; g.fill(); if (!im.naturalWidth) return; g.save(); g.beginPath(); g.arc(64, 64, 44, 0, 7); g.clip(); g.drawImage(im, 4, 18, 120, 90); g.restore(); };
       const cv = canvas(128, 128, draw); m.map = tex(cv); im.onload = () => { draw(cv.getContext('2d')); m.map.needsUpdate = true; }; im.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(captain(f).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" '));
     }
-    const o = new THREE.Sprite(this.tokens[key]); o.scale.setScalar(WRAP ? .5 : .44); o.renderOrder = 5; return o;
+    const o = new THREE.Sprite(this.tokens[key]); o.scale.setScalar(WRAP ? .36 : .33); o.renderOrder = 5; return o;
   }
   // t: { route, kind } or null. cut: true for every broken cable. hit: this trouble struck just now.
   // Small targets on the cables you may send trouble after.
@@ -350,7 +374,7 @@ export class Board {
     if (!calm) {
       this.ripple.offset.set(Math.sin(T * .12) * .06 + T * .004, T * .008);
       for (const id of this.ready) this.placeSlots(ROUTES[id], .06 + .05 * Math.sin(T * 4 - ROUTES[id].id));
-      for (const id in this.lines) { const l = this.lines[id], t = (T * .45 / Math.max(1, l.L.L) + l.off) % 1; l.pulse.position.copy(l.L.pos(t).setY(l.y + .03)); l.pulse.material.opacity = Math.min(1, Math.min(t, 1 - t) * 8); }
+      for (const id in this.lines) { const l = this.lines[id], t = (T * .45 / Math.max(1, l.L.L) + l.off) % 1; const on = T < l.fresh && !l.cutNow; l.pulse.visible = on; if (l.fresh) { l.beads.forEach((b, i) => { b.position.y = l.y - .03 + (on ? .1 * Math.max(0, Math.sin(T * 6 - i * .8)) : 0); }); if (!on) l.fresh = 0; } if (!on) continue; l.pulse.position.copy(l.L.pos(t).setY(l.y + .3)); l.pulse.material.opacity = Math.min(1, Math.min(t, 1 - t) * 8); }
       if (this.trouble) { const { b, c, kind } = this.trouble; if (kind === 'shark') b.position.set(c.x + Math.cos(T * 1.8) * .22, c.y, c.z + Math.sin(T * 1.8) * .16); else b.material.rotation = kind === 'storm' ? -T * 1.4 : Math.sin(T * 2.4) * .3; b.scale.setScalar((WRAP ? .8 : .72) * (1 + .07 * Math.sin(T * 5))); }
       for (const o of this.marks.children) if (o.userData.ring) o.scale.setScalar(1 + .15 * Math.sin(T * 5));
     } else for (const id in this.lines) this.lines[id].pulse.visible = false;
