@@ -1,7 +1,7 @@
 // Computer companies. They only get the same view a human player gets.
 import { mapOf } from './maps.js';
 import { RACE, RACE_POINTS, CONTINENT, reach } from './continents.js';
-import { Game, COLORS, SHIP, ROUTE_POINTS, guardCost, MEND, LEASES, LEASE, TUNE, LONGEST_BONUS, connected, linePath, longestLine } from './engine.js';
+import { Game, COLORS, SHIP, ROUTE_POINTS, guardCost, MEND, LEASES, LEASE, TUNE, TRADE, LONGEST_BONUS, connected, linePath, longestLine } from './engine.js';
 
 export const BOT_NAMES = ['Halcyon Telegraph', 'Blue Marlin Cable', 'Nimbus Wire Co.', 'Fathom & Daughters', 'Pelican Union', 'Longshore Signal'];
 
@@ -81,21 +81,27 @@ export function decide(v, level = 'medium', rnd = Math.random) {
   }
   // Trouble: guard or mend a cable only when a contract hangs on it, and only with a card the plan can spare.
   if (v.troubleOn && level !== 'easy') {
-    const live = v.owner.map((o, i) => (v.cut[i] ? -1 : o)), joins = (ow) => you.contracts.filter((c) => connected(ow, you.seat, CONTRACTS[c.id].a, CONTRACTS[c.id].b, ROUTES)).reduce((t, c) => t + CONTRACTS[c.id].pts, 0);
+    const mineToo = new Set(TUNE.share ? me.leases || [] : []), live = v.you.linked, joins = (ow) => you.contracts.filter((c) => connected(ow, you.seat, CONTRACTS[c.id].a, CONTRACTS[c.id].b, ROUTES)).reduce((t, c) => t + CONTRACTS[c.id].pts, 0);
     const wants = {}; for (const id of want) if (ROUTES[id].color !== '*') wants[ROUTES[id].color] = (wants[ROUTES[id].color] || 0) + ROUTES[id].len;
     const spare = (n) => COLORS.filter((c) => (you.hand[c] || 0) >= n).sort((a, b) => ((wants[a] || 0) - (you.hand[a] || 0)) - ((wants[b] || 0) - (you.hand[b] || 0)))[0];
     const rival = Math.max(...v.players.filter((p) => p.seat !== you.seat).map((p) => p.line));
     // A cable matters if a contract hangs on it, or if it is what keeps the longest line ahead of the best rival.
     const matters = (id) => { const a = live.slice(), b = live.slice(); a[id] = you.seat; b[id] = -1; return joins(a) > joins(b) || (longestLine(a, you.seat, ROUTES) >= rival && longestLine(b, you.seat, ROUTES) < rival); }, t = v.trouble;
-    if (t && v.owner[t.route] === you.seat && matters(t.route)) { const n = TUNE.guard ? guardCost(ROUTES[t.route]) : 2; if (spare(n)) return { type: 'defend', color: spare(n) }; if (you.hand[SHIP]) return { type: 'defend', color: SHIP }; }
+    if (t && (v.owner[t.route] === you.seat || mineToo.has(t.route)) && matters(t.route)) { const n = TUNE.guard ? guardCost(ROUTES[t.route]) : 2; if (spare(n)) return { type: 'defend', color: spare(n) }; if (you.hand[SHIP]) return { type: 'defend', color: SHIP }; }
     if (you.held) return { type: 'done' };
     const hole = level === 'hard' && ROUTES.find((r) => v.cut[r.id] && v.owner[r.id] === you.seat && matters(r.id));
-    const lost = you.contracts.map((c) => CONTRACTS[c.id]).filter((c) => !connected(live, you.seat, c.a, c.b, ROUTES)).map((c) => linePath(v.owner, you.seat, c.a, c.b, ROUTES)).find(Boolean), broke = lost?.find((h) => v.cut[h.route])?.route ?? (hole ? hole.id : undefined);
+    const lost = you.contracts.map((c) => CONTRACTS[c.id]).filter((c) => !connected(live, you.seat, c.a, c.b, ROUTES)).map((c) => linePath(v.owner.map((o, i) => (mineToo.has(i) ? you.seat : o)), you.seat, c.a, c.b, ROUTES)).find(Boolean), broke = lost?.find((h) => v.cut[h.route])?.route ?? (hole ? hole.id : undefined);
     if (broke !== undefined) { const c = spare(MEND); if (c) return { type: 'repair', route: broke, color: c }; if (you.hand[SHIP]) return { type: 'repair', route: broke, color: SHIP }; }
   }
   if (you.held) return { type: 'done' };
   // Sign the lease once nothing else stands between it and the contract, or before the end gets close.
   if (rent.size && !v.drawn) for (const [id] of rent) { const need = {}; for (const w of want) if (ROUTES[w].color !== '*') need[ROUTES[w].color] = (need[ROUTES[w].color] || 0) + ROUTES[w].len; const c = COLORS.filter((x) => (you.hand[x] || 0) >= LEASE).sort((a, b) => (need[a] || 0) - (you.hand[a] || 0) - ((need[b] || 0) - (you.hand[b] || 0)))[0]; if (c && !v.cut[id] && ((you.hand[c] || 0) - LEASE >= (need[c] || 0) || v.turnsLeft !== null || Math.min(...v.players.map((p) => p.cables)) < 14 || !want.size)) return { type: 'lease', route: id, color: c }; }
+  // Trade when it completes a planned route right now, with cards the plan can spare.
+  if (TUNE.trade && level !== 'easy' && !you.traded && !v.drawn) for (const id of want) {
+    const r = ROUTES[id]; if (r.color === '*' || !you.stock.includes(r.color) || r.len < 3 || r.len > me.cables || Game.closed(r, v.owner, you.seat, v.players.length) || r.len - (you.hand[r.color] || 0) - (you.hand[SHIP] || 0) !== 1) continue;
+    const need = {}; for (const w of want) if (ROUTES[w].color !== '*') need[ROUTES[w].color] = (need[ROUTES[w].color] || 0) + ROUTES[w].len;
+    const c = COLORS.find((x) => x !== r.color && (you.hand[x] || 0) - TRADE >= (need[x] || 0)); if (c) return { type: 'trade', color: c, want: r.color };
+  }
   const free = (r) => !Game.closed(r, v.owner, you.seat, v.players.length) && r.len <= me.cables;
   if (!v.drawn) {
     const can = [...want].map((id) => ROUTES[id]).filter((r) => free(r) && Game.payments(r, you.hand).length);

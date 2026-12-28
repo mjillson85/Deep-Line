@@ -152,3 +152,10 @@ test('cards drawn this turn can still save a cable, and no cable is attacked twi
   const h = Game.load(JSON.parse(JSON.stringify(g.s))); assert.equal(h.act(me.id, { type: 'done' }), null); assert.equal(h.s.cut[r.id], true); assert.notEqual(h.current.id, me.id);
   assert.equal(g.act(me.id, { type: 'defend', color: 'G' }), null); assert.equal(me.hand.G, 2); assert.equal(g.s.cut[r.id], false); assert.notEqual(g.current, me); assert.ok(!g.targets((me.seat + 1) % 3).includes(r.id));
 });
+test('a tenant can mend a leased cable, trades are once a turn, and nobody sends trouble twice running', () => {
+  const g = begin(new Game([0, 1, 2].map((i) => ({ id: 'p' + i, name: 'P' })), 4, { map: 'world', trouble: true })), R = MAPS.world.ROUTES, me = g.current, other = (me.seat + 1) % 3, third = (me.seat + 2) % 3;
+  g.s.owner[R[0].id] = other; g.s.cut[R[0].id] = true; me.hand = { G: 9 }; assert.match(g.act(me.id, { type: 'repair', route: 0, color: 'G' }), /not yours/);
+  me.leases = [0]; assert.equal(g.act(me.id, { type: 'repair', route: 0, color: 'G' }), null); assert.equal(g.s.cut[0], false); assert.equal(me.hand.G, 6);
+  const n = total(g); assert.match(g.act(me.id, { type: 'trade', color: 'G', want: 'G' }), /different/); assert.equal(g.act(me.id, { type: 'trade', color: 'G', want: 'B' }), null); assert.equal(me.hand.B, 1); assert.equal(me.hand.G, 3); assert.equal(total(g), n); assert.match(g.act(me.id, { type: 'trade', color: 'G', want: 'B' }), /already/);
+  g.s.owner[R[5].id] = me.seat; g.s.players.forEach((p) => { p.score = 5; }); g.s.players[third].score = 0; g.s.players[other].score = 2; g.s.turnNo = 100; g.s.lastBy = third; g.s.aim = null; g.s.calm = 0; g.brew(); assert.equal(g.s.aim.seat, other);
+});

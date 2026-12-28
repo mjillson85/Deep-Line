@@ -10,7 +10,7 @@ export const HEAD_START = [0, 1, 1, 2, 2];     // extra opening cards by turn or
 export const LONGEST_BONUS = 10;
 export const MIN_PLAYERS = 2, MAX_PLAYERS = 5;
 export const guardCost = (route) => Math.ceil(route.len / 2); // matching cards to protect a cable, if you have no repair ship: 1, 2 or 3 by length
-export const LEASES = 2, LEASE = 3, LEASE_POINTS = 3; // leases each, matching cards each costs, points for each one never used
+export const LEASES = 2, LEASE = 3, LEASE_POINTS = 3, TRADE = 3; // leases each, matching cards each costs, points for each one never used
 export const MEND = 3;                         // matching cards to mend a cut cable, if you have no repair ship
 export const TROUBLE = ['shark', 'storm', 'anchor'];
 export const gapFor = (players) => (players === 2 ? 5 : 3); // rounds from one piece of trouble to the next
@@ -18,7 +18,7 @@ export const QUIET_ROUNDS = 8;                        // no trouble until everyo
 const SIZE = { atlantic: [12, 12], world: [16, 16] }; // cards of each color, repair ships
 const MARKET = 5, HAND = 6;
 export const FLUSH = 3;                        // this many face-up cards of one color and the whole row is swapped
-export const TUNE = { flush: true, leases: true, once: true, guard: true }; // switches for tools/simulate.mjs only
+export const TUNE = { flush: true, leases: true, once: true, guard: true, trade: true, share: true, turns: true }; // switches for tools/simulate.mjs only
 export const DRAW = 3;                         // cards taken on a drawing turn, unless the room picks 2
 
 export const cableFor = (map, players) => MAPS[map].cables - (map === 'world' && players === 5 ? 5 : 0); // five companies on one map: a little less each, so it ends on time
@@ -139,12 +139,18 @@ export class Game {
     }
     if (a.type === 'defend' || a.type === 'repair') { // free: neither one uses up your turn
       const fix = a.type === 'repair', id2 = fix ? a.route : s.trouble?.route;
-      if (fix ? !(s.cut[id2] && s.owner[id2] === p.seat) : !(s.trouble && s.owner[id2] === p.seat)) return fix ? 'That cable is not yours to repair' : 'Nothing of yours is in danger';
+      const mine = s.owner[id2] === p.seat || (TUNE.share && (p.leases || []).includes(id2)); // a tenant may look after a cable too
+      if (!mine || (fix ? !s.cut[id2] : !s.trouble)) return fix ? 'That cable is not yours to repair' : 'Nothing of yours is in danger';
       const cost = a.color === SHIP ? 1 : fix ? MEND : TUNE.guard ? guardCost(this.map.ROUTES[id2]) : 2; if (!COLORS.includes(a.color) && a.color !== SHIP) return 'Choose a card to pay with';
       if ((p.hand[a.color] || 0) < cost) return 'You do not have the cards for that';
       p.hand[a.color] -= cost; for (let i = 0; i < cost; i++) s.discard.push(a.color);
       if (fix) s.cut[id2] = false; this.log(fix ? 'repair' : 'defend', { p: p.seat, route: id2, kind: s.trouble?.kind }); if (fix) this.checkRace(p);
       if (!fix) s.trouble = null; if (s.market.length < MARKET) this.fillMarket(); if (s.held) this.endTurn(); return null;
+    }
+    if (a.type === 'trade') { // free, once a turn: three of a color for one card of another
+      if (!TUNE.trade) return 'No trading'; if (s.traded) return 'You already traded this turn'; if (!COLORS.includes(a.color) || !COLORS.includes(a.want) || a.color === a.want) return 'Choose two different colors';
+      if ((p.hand[a.color] || 0) < TRADE) return `You need ${TRADE} matching cards to trade`; const from = s.discard.includes(a.want) ? s.discard : s.deck, at = from.indexOf(a.want); if (at < 0) return 'None of that color left';
+      from.splice(at, 1); p.hand[a.color] -= TRADE; for (let i = 0; i < TRADE; i++) s.discard.push(a.color); this.give(p, a.want); s.traded = true; this.log('trade', { p: p.seat, color: a.color, want: a.want }); return null;
     }
     if (a.type === 'lease') { // free: pay to use one rival cable for your contracts, for the rest of the game
       const o = s.owner[a.route]; p.leases ||= []; if (!TUNE.leases || p.leases.length >= LEASES) return 'You have no leases left';
@@ -188,7 +194,7 @@ export class Game {
     if (s.trouble && !s.held && s.owner[s.trouble.route] === p.seat) { const need = guardCost(this.map.ROUTES[s.trouble.route]); if (p.hand[SHIP] || COLORS.some((c) => (p.hand[c] || 0) >= need)) { s.held = true; return; } }
     s.held = false;
     if (s.aim?.seat === p.seat) { const t = this.targets(p.seat); if (t.length) this.send(t[Math.floor(this.rand() * t.length)], p.seat); else s.aim = null; } // did not choose: the sea chooses
-    s.drawn = 0; s.turnNo++; s.rounds = Math.floor((s.turnNo - 1) / s.players.length);
+    s.drawn = 0; s.traded = false; s.turnNo++; s.rounds = Math.floor((s.turnNo - 1) / s.players.length);
     if (s.turnsLeft !== null) { if (--s.turnsLeft <= 0) return this.finish(); }
     else if (p.cables <= LAST_CALL) { s.turnsLeft = s.players.length; s.finalBy = p.seat; this.log('final', { p: p.seat }); }
     s.turn = (s.turn + 1) % s.players.length;
@@ -201,9 +207,10 @@ export class Game {
     const s = this.s, n = s.players.length;
     if (s.trouble && s.turnNo >= s.trouble.due) { const t = s.trouble; s.trouble = null; s.cut[t.route] = true; this.log('strike', { p: s.owner[t.route], route: t.route, kind: t.kind, by: t.by }); }
     if (s.trouble || s.aim || s.turnsLeft !== null || s.turnNo <= QUIET_ROUNDS * n || s.turnNo < (s.calm || 0) || (s.turnNo - 1) % n) return;
-    const low = Math.min(...s.players.map((p) => p.score)), behind = s.players.filter((p) => p.score === low && this.targets(p.seat).length); if (!behind.length) return;
+    // Nobody sends twice running (with 3 or more): then it falls to the next lowest, so staying last is not a plan.
+    const may = s.players.filter((p) => !(TUNE.turns && n > 2 && p.seat === s.lastBy)), low = Math.min(...may.map((p) => p.score)), behind = may.filter((p) => p.score === low && this.targets(p.seat).length); if (!behind.length) return;
     behind.sort((a, b) => (b.seat - s.turn + n) % n - (a.seat - s.turn + n) % n); // a new round is starting, so s.turn is whoever plays first
-    s.aim = { seat: behind[0].seat }; s.calm = s.turnNo + n * (TUNE.guard ? gapFor(n) : 3); this.log('aiming', { p: s.aim.seat });
+    s.aim = { seat: behind[0].seat }; s.lastBy = behind[0].seat; s.calm = s.turnNo + n * (TUNE.guard ? gapFor(n) : 3); this.log('aiming', { p: s.aim.seat });
   }
   // Cables this company may send trouble after: any working cable of a rival, but with 3 or more players not the company hit last time.
   targets(seat) {
@@ -251,7 +258,7 @@ export class Game {
       owner: s.owner.slice(), market: s.market.slice(), deck: s.deck.length + s.discard.length, contractsLeft: s.contracts.length,
       players: s.players.map((p) => ({ id: p.id, name: p.name, bot: p.bot, face: p.face, seat: p.seat, score: p.score, cables: p.cables, line: this.lines[p.seat], lands: this.lands[p.seat], cards: Object.values(p.hand).reduce((a, b) => a + b, 0), contracts: p.contracts.length, leases: (p.leases || []).slice(), choosing: !!p.offer })),
       events: s.events.slice(-30), results: s.results, race: (s.race || []).slice(), storm: this.storm,
-      you: me ? { seat: me.seat, hand: { ...me.hand }, offer: me.offer && me.offer.slice(), contracts: me.contracts.map((c) => ({ id: c, done: connected(mine, me.seat, CONTRACTS[c].a, CONTRACTS[c].b, ROUTES) })), held: !!s.held && me === this.current, linked: mine, mustPass: s.phase === 'play' && me === this.current && !me.offer && !s.drawn && this.mustPass(), targets: s.aim?.seat === me.seat ? this.targets(me.seat) : null } : null,
+      you: me ? { seat: me.seat, hand: { ...me.hand }, offer: me.offer && me.offer.slice(), contracts: me.contracts.map((c) => ({ id: c, done: connected(mine, me.seat, CONTRACTS[c].a, CONTRACTS[c].b, ROUTES) })), held: !!s.held && me === this.current, traded: !!s.traded, stock: COLORS.filter((c) => s.discard.includes(c) || s.deck.includes(c)), linked: mine, mustPass: s.phase === 'play' && me === this.current && !me.offer && !s.drawn && this.mustPass(), targets: s.aim?.seat === me.seat ? this.targets(me.seat) : null } : null,
     };
   }
 }

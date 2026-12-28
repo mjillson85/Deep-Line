@@ -14,6 +14,7 @@ export class MediaManager {
     this.onRemoteVideo = onRemoteVideo;
     this.onRemoteGone = onRemoteGone;
     this.onLevel = onLevel;
+    this.onFail = opts.onFail;
     this.onLocalStream = onLocalStream;
     this.camOn = false;
     this.micOn = false;
@@ -75,7 +76,7 @@ export class MediaManager {
       } catch (e) { console.warn('negotiation', e); } finally { peer.makingOffer = false; }
     };
     pc.onicecandidate = ({ candidate }) => { if (candidate) this.send(pid, { candidate }); };
-    pc.oniceconnectionstatechange = () => { if (pc.iceConnectionState === 'failed') pc.restartIce?.(); };
+    pc.oniceconnectionstatechange = () => { if (pc.iceConnectionState === 'failed') { pc.restartIce?.(); this.onFail?.(pid); } };
     pc.ontrack = ({ track, streams }) => {
       const stream = streams[0] || new MediaStream([track]);
       if (!peer.video) {

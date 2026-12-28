@@ -32,8 +32,10 @@ export class LocalSession {
     if (this.hooks.busy()) { this.timer = setTimeout(() => this.bot(), 150); return; }
     const s = this.game.s, p = s.phase === 'setup' ? s.players.find((q) => q.bot && q.offer) : this.game.current;
     if (!p?.bot) return;
-    const err = this.game.act(p.id, decide(this.game.view(p.id), this.level));
-    if (err) { console.error('bot move refused:', err); return; }
+    let err; try { err = this.game.act(p.id, decide(this.game.view(p.id), this.level)); } catch (e) { err = e; }
+    if (err) { // never freeze the game on one bad bot move: make the plainest legal one instead
+      console.error('bot move refused:', err); const plain = p.offer ? [{ type: 'keep', ids: p.offer }] : [{ type: 'done' }, { type: 'draw', slot: 'deck' }, { type: 'draw', slot: 0 }, { type: 'pass' }]; if (!plain.some((a) => !this.game.act(p.id, a))) return;
+    }
     this.push();
   }
   close() { this.dead = true; clearTimeout(this.timer); }
@@ -44,7 +46,7 @@ export class OnlineSession {
     this.hooks = hooks; this.online = true; this.key = store.get('deepline.key');
     if (!this.key) { this.key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); store.set('deepline.key', this.key); }
     const s = this.io = window.io();
-    this.media = new MediaManager(s, { onRemoteVideo: () => hooks.faces(), onRemoteGone: () => hooks.faces(), onLocalStream: (st) => { this.self = st; hooks.faces(); }, onLevel: (pid, l) => hooks.level(pid, l) });
+    this.media = new MediaManager(s, { onRemoteVideo: () => hooks.faces(), onRemoteGone: () => hooks.faces(), onLocalStream: (st) => { this.self = st; hooks.faces(); }, onLevel: (pid, l) => hooks.level(pid, l), onFail: (pid) => hooks.noVideo(pid) });
     s.on('state', ({ view, left }) => { this.deadline = left ? Date.now() + left : 0; hooks.view(view); });
     s.on('room', (r) => { this.room = r; if (this.pid) this.media.syncMembers(r.members); hooks.room(r); });
     s.on('chatHistory', (l) => hooks.chat(l, true)); s.on('chat', (m) => hooks.chat([m]));
