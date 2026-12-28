@@ -20,7 +20,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 .plate{position:relative;flex:1 0 92px;max-width:240px;border-radius:12px;background:var(--sea2);border-bottom:4px solid var(--c);overflow:hidden}
 .plate .tag{display:block;width:100%;padding:4px 9px 5px;line-height:1.2;font-size:13px;text-align:left}
 .tag b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tag span{color:var(--dim);white-space:nowrap}.tag strong{float:right;font-size:18px;line-height:1.7}
-.plate.on{background:var(--c);color:var(--ink)}.plate.on span{color:var(--ink)}.plate.off{opacity:.5}
+.plate.off{opacity:.5}
 /* portraits: gilt frame, green when talking */
 .face{display:none;position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;background:#0a1220;border:4px solid #c9973a;border-radius:11px;box-shadow:inset 0 0 0 1px #6d4a12}
 .face>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;stroke:none}.face video.me{transform:scaleX(-1)}.talk .face{border-color:var(--live)}
@@ -118,7 +118,7 @@ body.pano{
 .suit{position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:7px;background:var(--b);color:var(--i);border:1.5px solid #f8ecc9;display:grid;place-items:center}.suit svg{width:13px;stroke:none;fill:currentColor;fill-rule:evenodd}
 @media(hover:hover){.card:not(:disabled):hover{transform:translateY(-6px) rotate(-1deg);box-shadow:0 12px 20px #0009}}
 .card.pile b{position:absolute;left:0;right:0;bottom:0;padding:3px 2px 4px;background:#0a1626e0;color:var(--cream);font-weight:600;font-size:13px;line-height:1.1;text-align:center}.pile small{display:block;font-size:13px}
-#market.wait .card{opacity:1;filter:saturate(.55) brightness(.62)}
+#market.wait .card{opacity:1;filter:brightness(.88)}
 .chip{position:relative;overflow:hidden;border:2px solid #f8ecc9}.chip>svg:not(.art){position:absolute;left:4px;top:4px;width:14px!important;filter:drop-shadow(0 1px 1px #0008)}.chip b{position:absolute;right:0;bottom:0;min-width:24px;padding:1px 6px;border-radius:9px 0 0 0;background:#f8ecc9;color:var(--ink);font-size:18px;line-height:1.2;text-align:center}.chip.none{opacity:1;border-color:#f8ecc955;filter:saturate(.25) brightness(.45)}
 .payment{flex-wrap:wrap}.payment i{position:relative;overflow:hidden;width:36px;height:45px;border:2px solid #f8ecc9}.payment i svg:not(.art){position:absolute;left:2px;top:2px;width:12px;filter:drop-shadow(0 1px 1px #000a)}
 .flying{border:3px solid #f8ecc9}
@@ -132,9 +132,9 @@ body .chip .art,body .card .art{width:100%!important;height:100%!important;filte
 .ticket.has{grid-template-columns:auto minmax(0,1fr) auto}.ticket .mini{width:88px;height:42px}.ticket .mini.sq{width:50px;height:51px}
 .card.pile b{white-space:nowrap;letter-spacing:-.02em}@media(max-width:1500px){.card.pile b{font-size:11.5px}.card.pile small{font-size:12px}}
 
-/* Two different places: a wooden tray you take from, and your own hand */
+/* Two different places: a brass-edged tray you take from, and your own hand */
 #dock{background:none}#draw,#own,#turn{border-radius:16px;padding:8px 10px}#turn{background:var(--sea)}
-#draw{background:linear-gradient(#5c3219,#472410);border:2px solid #2c1508;box-shadow:inset 0 2px 8px #0008}#draw.on{border-color:var(--buoy);box-shadow:inset 0 2px 8px #0008,0 0 0 2px var(--buoy)}
+#draw{background:var(--sea2);border:2px solid #b88a3e}#draw.on{border-color:var(--buoy);box-shadow:0 0 0 2px var(--buoy)}
 #own{background:var(--sea2);border:2px solid #3b63a3}
 #draw h3,#own h3{font-size:15px;line-height:1.2;margin-bottom:6px;color:var(--cream)}#draw h3 b{color:#ffb09c}#draw small,#own h3 small{font-weight:400;font-size:14px;opacity:.8;margin-left:4px}
 #hand{gap:12px;justify-content:center;align-items:stretch;padding-right:8px}#hand p{align-self:center;font-size:15px;color:var(--dim)}
@@ -160,16 +160,16 @@ body.pano.open{#dock{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}#turn{
 @media(max-width:430px){.faces{grid-template-columns:repeat(4,minmax(0,1fr))}.faces button{aspect-ratio:1.5}}
 .face .cap{stroke:none}
 /* the whole frame lights up on your turn */
-.plate.on{box-shadow:0 0 0 3px var(--c),0 0 20px 5px var(--c)!important}.plate.on .face{border-color:var(--c)}#plates{padding:5px}
-@media(prefers-reduced-motion:no-preference){.plate.on{animation:lamp 1.8s ease-in-out infinite}}@keyframes lamp{50%{box-shadow:0 0 0 3px var(--c),0 0 8px 1px var(--c)}}
+.plate.on{box-shadow:0 0 0 3px var(--cream),0 0 18px 4px #f8ecc999!important}#plates{padding:5px}
+@media(prefers-reduced-motion:no-preference){.plate.on{animation:lamp 1.8s ease-in-out infinite}}@keyframes lamp{50%{box-shadow:0 0 0 3px var(--cream),0 0 6px 1px #f8ecc966}}
 /* camera on: the captain shrinks to a badge */
 .live .face .cap{inset:5px 5px auto auto;width:27%;height:auto;aspect-ratio:1;border-radius:50%;border:2px solid #f8ecc9;z-index:1}
 .faces button{opacity:1;border-color:#ffffff66;filter:brightness(.8)}.faces button[aria-pressed=true]{filter:none}@media(min-width:820px){#start{max-width:460px}}
 
 #clock{font-weight:600;font-size:15px;padding:3px 9px;border-radius:9px;background:var(--sea3);flex:none;font-variant-numeric:tabular-nums}#clock.hot{background:#c3212b;color:#fff}
 body:is(.side,.pano) #clock{order:-1;margin:auto}
-.longest .tag b::after{content:"";display:inline-block;width:13px;height:11px;margin-left:5px;background:#f2c12e;clip-path:polygon(0 100%,0 20%,26% 58%,50% 0,74% 58%,100% 20%,100% 100%)}.plate.on.longest .tag b::after{background:#7a4a00}
-.low .tag span{color:#ff9c86;font-weight:600}.plate.on.low .tag span{color:#7a1408}
+.longest .tag b::after{content:"";display:inline-block;width:13px;height:11px;margin-left:5px;background:#f2c12e;clip-path:polygon(0 100%,0 20%,26% 58%,50% 0,74% 58%,100% 20%,100% 100%)}
+.low .tag span{color:#ff9c86;font-weight:600}
 .pile{container-type:inline-size}.card.pile b,.card.pile small{font-size:clamp(9px,19cqw,13px)!important;letter-spacing:-.01em}
 body:is(.side,.pano) .many .tag strong{font-size:clamp(17px,1.75vw,26px)}body:is(.side,.pano) .many .tag span{white-space:normal;line-height:1.15;display:block}
 @media(max-width:1200px){body:is(.side,.pano) .many .tag{font-size:12px;padding:3px 3px 3px 6px}}
@@ -189,3 +189,7 @@ body:is(.side,.pano) .many .tag strong{font-size:clamp(17px,1.75vw,26px)}body:is
 .plate.talk .face,.talk .plate .face{border-color:var(--live)}
 .ticket.sel{border-color:var(--pick,var(--buoy));box-shadow:inset 8px 0 0 var(--pick,transparent)}
 .wild{position:absolute;left:0;right:0;bottom:0;background:#0a1626e0;color:#fff;font:600 10px/1.35 Jost,sans-serif;text-align:center;letter-spacing:.02em}.chip .wild{bottom:22px}
+/* one navy family; the player's color owns the frame and the name bar */
+.plate .tag b{border-left:4px solid var(--c);padding-left:6px}
+.home #sea{filter:brightness(.5) blur(2px)}
+#title{background:linear-gradient(#0a1626 2%,rgba(10,22,38,.45) 30%,rgba(10,22,38,.55) 60%,#0a1626 96%)}

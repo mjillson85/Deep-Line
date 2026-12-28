@@ -95,14 +95,14 @@ function slotTexture(c, bright) {
 const fleets = {}, afloat = {};
 function fleetGeo(seat, mine) {
   const key = seat + (mine ? 'm' : ''); if (fleets[key]) return fleets[key];
-  const hex = seat === 'cut' ? '#5b646d' : PLAYER[seat], pale = hex === '#ffffff', pos = [], col = [], c = new THREE.Color();
+  const hex = seat === 'cut' ? '#5b646d' : PLAYER[seat], pale = seat === 4, pos = [], col = [], c = new THREE.Color();
   const layer = (x0, x1, half, y0, y1, top, bow = 0) => { // pointed at x1 when it has a bow
     const q = new THREE.Shape(); q.moveTo(x0, -half); q.lineTo(x1 - bow, -half); if (bow) { q.quadraticCurveTo(x1 - bow * .3, -half * .8, x1, 0); q.quadraticCurveTo(x1 - bow * .3, half * .8, x1 - bow, half); } else q.lineTo(x1, half); q.lineTo(x0, half); q.closePath();
     const g = new THREE.ExtrudeGeometry(q, { depth: y1 - y0, bevelEnabled: false, curveSegments: 5 }).rotateX(-Math.PI / 2).translate(0, y0, 0), p = g.attributes.position, n = g.attributes.normal;
     for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); c.set(top); if (n.getY(i) < .5) c.multiplyScalar(.5); col.push(c.r, c.g, c.b); } g.dispose();
   };
-  layer(-.52, .56, .162, 0, .04, '#06121f', .4); layer(-.485, .515, .138, .03, .07, mine ? (pale ? '#ffc21a' : '#ffffff') : '#06121f', .37); layer(-.44, .46, .108, .06, .2, hex, .33);
-  layer(-.36, -.16, .07, .19, .25, '#0a1a30'); layer(-.31, -.21, .07, .24, .28, pale ? '#c9d3dc' : hex); layer(-.05, .13, .066, .19, .3, pale ? '#0a1a30' : '#ffffff');
+  layer(-.5, .55, .13, 0, .04, CASING, .38); layer(-.48, .52, .115, .03, .07, mine ? (pale ? '#ffc21a' : '#ffffff') : CASING, .36); layer(-.45, .475, .092, .06, .2, hex, .33);
+  layer(-.34, -.2, .062, .19, .25, CASING); if (pale) layer(.2, .25, .07, .19, .21, CASING); layer(-.06, .12, .055, .19, .3, pale ? '#7e95aa' : '#fff8e6');
   const g = fleets[key] = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
 }
 function shipModel(hex) {
@@ -142,7 +142,7 @@ export class Board {
     this.scene?.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); } });
     this.owner = ROUTES.map(() => -1); this.lines = {}; this.anims.clear(); this.ready = new Set(); this.places = null; this.trouble = null; this.aims = null; this.aimKey = ''; this.touched = false;
     this.clip = WRAP ? [new THREE.Plane(V(1, 0, 0), -BOUNDS.x0), new THREE.Plane(V(-1, 0, 0), BOUNDS.x1)] : null;
-    const S = this.scene = new THREE.Scene(); S.background = new THREE.Color('#120904');
+    const S = this.scene = new THREE.Scene(); S.background = new THREE.Color('#070f0d');
     S.add(new THREE.HemisphereLight('#fff3da', '#1d5361', 1.9));
     const sun = new THREE.DirectionalLight('#ffe9c2', 2.4); sun.position.set(CX - 7, 11, CZ - 6); sun.target.position.set(CX, 0, CZ); sun.castShadow = true;
     const sx = W / 2 + 4, sz = H / 2 + 4; sun.shadow.mapSize.set(WRAP ? 4096 : 2048, 2048); Object.assign(sun.shadow.camera, { left: -sx, right: sx, top: sz, bottom: -sz, near: 1, far: 34 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .01; S.add(sun, sun.target);
@@ -196,27 +196,23 @@ export class Board {
   }
   // A route that runs off the edge is drawn twice more, one board-width to each side, and trimmed at the frame.
   copies(r, o) { return r.over ? [o, ...[-WRAP, WRAP].map((dx) => { const c = o.clone(); c.position.x += dx; return c; })] : [o]; }
-  // A wooden table in a dim room, the board in a brass-trimmed frame, and a few things left lying around.
+  // A chart on dark baize under one warm lamp: cream margin with a degree scale, a brass rule, a soft shadow. No props.
   table(S, flat) {
-    const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .7, ...o }), add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; S.add(m); return m; };
+    const put = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); S.add(m); return m; }, paint = (map, o = {}) => new THREE.MeshBasicMaterial({ map, toneMapped: false, ...o });
     let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const wood = tex(canvas(1024, 1024, (g) => {
-      for (let k = 0; k < 6; k++) { const y = k * 171; g.fillStyle = ['#7a4524', '#6f3d1f', '#824b28', '#744021', '#7d4826', '#6a3a1d'][k]; g.fillRect(0, y, 1024, 171);
-        for (let i = 0; i < 46; i++) { g.strokeStyle = `rgba(${rnd() < .5 ? '40,16,4' : '190,120,70'},${.05 + rnd() * .12})`; g.lineWidth = 1 + rnd() * 2.5; const q = y + rnd() * 171, w = rnd() * 7; g.beginPath(); g.moveTo(0, q); g.bezierCurveTo(340, q + w, 680, q - w, 1024, q); g.stroke(); }
-        g.fillStyle = 'rgba(25,8,0,.6)'; g.fillRect(0, y, 1024, 3); g.fillRect((k * 397) % 1024, y, 3, 171); }
-    })); wood.wrapS = wood.wrapT = THREE.RepeatWrapping; wood.repeat.set(5, 5);
-    const top = add(flat(60, 60), new THREE.MeshStandardMaterial({ map: wood, roughness: .62 }), CX, -.4, CZ); top.castShadow = false;
-    const shade = tex(canvas(256, 256, (g) => { const q = g.createRadialGradient(128, 128, 30, 128, 128, 128); q.addColorStop(0, 'rgba(8,4,2,0)'); q.addColorStop(.5, 'rgba(8,4,2,.45)'); q.addColorStop(1, 'rgba(8,4,2,.93)'); g.fillStyle = q; g.fillRect(0, 0, 256, 256); }));
-    const dim = new THREE.Mesh(flat(60, 60), new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false })); dim.position.set(CX, -.39, CZ); S.add(dim);
-    add(new THREE.BoxGeometry(W + .62, .34, H + .62), std('#3a1d0e', { roughness: .5 }), CX, -.215, CZ);
-    add(new THREE.BoxGeometry(W + .2, .05, H + .2), std('#d9a441', { metalness: .35, roughness: .4 }), CX, -.029, CZ);
-    const x0 = BOUNDS.x0 - .9, x1 = BOUNDS.x1 + .9, z0 = BOUNDS.z0 - 1.15, z1 = BOUNDS.z1 + 1.1;
-    const reel = (x, z, hex, k = 1, turn = 0) => { // a cable drum lying on its side
-      const g = new THREE.Group(); for (const [ra, h, y, c] of [[.45, .08, -.32, '#e9cf9a'], [.36, .56, 0, hex], [.45, .08, .32, '#e9cf9a'], [.1, .76, 0, '#3a1d0e']]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(ra, ra, h, 30), std(c)); m.position.y = y; m.castShadow = m.receiveShadow = true; g.add(m); }
-      for (let i = -3; i <= 3; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(.36, .036, 6, 30), std(hex)); t.rotation.x = Math.PI / 2; t.position.y = i * .078; t.castShadow = true; g.add(t); }
-      g.rotation.set(0, turn, Math.PI / 2); g.scale.setScalar(k); g.position.set(x, -.4 + .45 * k, z); S.add(g); };
-    reel(x0 + 1.5, z1, '#d2333c'); reel(x0 + 2.75, z1 + .1, '#f2c12e', .85, .5); reel(x1 - 1.6, z0, '#2b78cf', 1, -.35); reel(x0 - .1, z0 + 3, '#2f9550', 1, 1.4); reel(x1 + .2, z1 - 2.6, '#8450c4', .9, 1.1);
-    const mx = x0 + 1.7, mz = z0; add(new THREE.CylinderGeometry(.4, .34, .7, 32), std('#f4ead2'), mx, -.05, mz); add(new THREE.CylinderGeometry(.34, .34, .02, 32), std('#2a1206', { roughness: .25 }), mx, .295, mz); const ear = add(new THREE.TorusGeometry(.2, .06, 10, 24), std('#f4ead2'), mx + .45, -.05, mz); ear.rotation.y = .4;
+    const weave = tex(canvas(256, 256, (g) => { g.fillStyle = '#808080'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 9000; i++) { const v = rnd() < .5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${.05 + rnd() * .1})`; const up = rnd() < .5; g.fillRect(rnd() * 256, rnd() * 256, up ? 1 : 3, up ? 3 : 1); } })); weave.wrapS = weave.wrapT = THREE.RepeatWrapping; weave.repeat.set(26, 26);
+    const lamp = tex(canvas(1024, 1024, (g) => { const at = (x, z) => [(x / 60 + .5) * 1024, (z / 60 + .5) * 1024], [x, y] = at(-W * .34, -H * .42), q = g.createRadialGradient(x, y, 10, x, y, 430); q.addColorStop(0, '#2f5a4c'); q.addColorStop(.3, '#1b3b33'); q.addColorStop(.62, '#10231f'); q.addColorStop(1, '#070f0d'); g.fillStyle = q; g.fillRect(0, 0, 1024, 1024); }));
+    put(flat(60, 60), paint(lamp), CX, -.4, CZ);
+    const grain = new THREE.MeshBasicMaterial({ map: weave, transparent: true, opacity: .07, depthWrite: false, toneMapped: false }); put(flat(60, 60), grain, CX, -.397, CZ);
+    const fall = tex(canvas(512, 256, (g) => { g.filter = 'blur(15px)'; g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(40, 34, 432, 188); })); put(flat((W + .7) * 512 / 432, (H + .7) * 256 / 188), paint(fall, { transparent: true, depthWrite: false }), CX + .2, -.39, CZ + .26);
+    const M = .2, rule = .045, solid = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: .6 });
+    put(new THREE.BoxGeometry(W + 2 * (M + rule), .3, H + 2 * (M + rule)), solid('#b88a3e'), CX, -.17, CZ);
+    const px = 90, w = Math.round((W + 2 * M) * px), h = Math.round((H + 2 * M) * px), margin = tex(canvas(w, h, (g) => {
+      const m = M * px; g.fillStyle = '#f1e6cc'; g.fillRect(0, 0, w, h); g.fillStyle = '#0e1b2e'; const a = m * .5, t = m * .26, step = px * .5;
+      for (let i = 0, x = m; x < w - m - 1; x += step, i++) if (i % 2) for (const y of [a - t / 2, h - a - t / 2]) g.fillRect(x, y, Math.min(step, w - m - x), t);
+      for (let i = 0, y = m; y < h - m - 1; y += step, i++) if (i % 2) for (const x of [a - t / 2, w - a - t / 2]) g.fillRect(x, y, t, Math.min(step, h - m - y));
+      g.strokeStyle = '#0e1b2e'; g.lineWidth = 2; g.strokeRect(a - t / 2, a - t / 2, w - 2 * a + t, h - 2 * a + t); g.lineWidth = 3; g.strokeRect(m - 2, m - 2, w - 2 * m + 4, h - 2 * m + 4);
+    })); put(flat(W + 2 * M, H + 2 * M), paint(margin), CX, -.012, CZ);
   }
 
   label(c) {
@@ -289,11 +285,11 @@ export class Board {
   lay(r, seat, animate) {
     const L = LINES[r.id], hex = PLAYER[seat], g = new THREE.Group(), y = .19;
     const path = new THREE.CatmullRomCurve3(Array.from({ length: 41 }, (_, i) => L.at(i / 40).setY(y))), N = 80;
-    const flat = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }), tube = new THREE.Mesh(new THREE.TubeGeometry(path, N, .032, 6), flat(hex));
-    const rg = strip(L, [[0, 1]], .058, y - .02, N), idx = rg.index.array, glow = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: CASING, side: THREE.DoubleSide, toneMapped: false }));
+    const flat = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }), tube = new THREE.Mesh(new THREE.TubeGeometry(path, N, .046, 6), flat(hex));
+    const rg = strip(L, [[0, 1]], .072, y - .02, N), idx = rg.index.array, glow = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: CASING, side: THREE.DoubleSide, toneMapped: false }));
     // where two routes run side by side, each fleet keeps to its own outer lane
     const key = `${seat}${r.over ? 'o' : ''}`, mat = afloat[key] ||= new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); if (r.over) mat.clippingPlanes = this.clip;
-    const other = r.twin === null ? null : LINES[r.twin], long = Math.min(.66, Math.max(.36, L.L / r.len * .8));
+    const other = r.twin === null ? null : LINES[r.twin], long = Math.min(.66, Math.max(.36, L.L / r.len * .72));
     const beads = Array.from({ length: r.len }, (_, i) => { const t = (i + .5) / r.len, p = L.at(t).clone(), d = L.dir(t), b = new THREE.Mesh(fleetGeo(seat, seat === this.me), mat); if (other) { const q = other.at(t), dx = p.x - q.x, dz = p.z - q.z, k = .055 / (Math.hypot(dx, dz) || 1); p.x += dx * k; p.z += dz * k; } b.position.copy(p.setY(y - .03)); b.rotation.y = -Math.atan2(d.z, d.x); b.scale.set(long, 1, 1); b.castShadow = true; return b; });
     const pulse = this.spark(hex, .3), body = new THREE.Group(); body.add(tube, glow, ...beads); if (r.over) for (const o of [tube, glow]) o.material.clippingPlanes = this.clip; const all = this.copies(r, body), show = (f) => all.forEach((c) => c.children.slice(2).forEach((q, i) => { q.visible = f(i); })); g.add(...all, pulse); this.scene.add(g); const face = r.len > 1 ? this.token(seat) : null; if (face) { face.position.copy(L.pos(Math.floor(r.len / 2) / r.len).setY(.5)); g.add(face); } const line = this.lines[r.id] = { g, L, pulse, face, off: (r.id * .37) % 1, y, hex, seat, tube, glow, beads, fresh: 0 }; pulse.visible = false; this.dim(line, !!this.cut?.[r.id]);
     if (!animate) { this.renderer.shadowMap.needsUpdate = true; return; }
