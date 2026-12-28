@@ -185,3 +185,5 @@ body:is(.side,.pano) .many .tag strong{font-size:clamp(17px,1.75vw,26px)}body:is
 #sheet .av .alt{display:flex;align-items:center;justify-content:center;gap:8px}#sheet .av svg{width:22px;flex:none}#sheet .av .lit{background:var(--live);color:var(--ink)}
 #sheet .row>.code{flex:1 0 100%;font-size:42px;line-height:1.1}#sheet .av svg{width:20px}#sheet .av .alt{padding:8px 10px;font-size:16px}#sheet .av span{white-space:nowrap}
 #alerts .aim{background:#f2c12e;color:#231503}#sheet h3 small{font-weight:400}
+.plate .face{border-color:var(--c)}
+.plate.talk .face,.talk .plate .face{border-color:var(--live)}

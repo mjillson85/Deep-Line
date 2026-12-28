@@ -80,7 +80,7 @@ const hooks = {
   view(next) {
     const first = !v || next.events.length === 0 || (v.events.at(-1)?.seq || 0) > (next.events.at(-1)?.seq || 0), prev = v; useMap(next.map); v = next;
     const news = first && prev === null ? [] : v.events.filter((e) => e.seq > seen); seen = v.events.at(-1)?.seq || 0;
-    board.sync(v.owner, news.filter((e) => e.type === 'claim').map((e) => e.route));
+    board.sync(v.owner, news.filter((e) => e.type === 'claim').map((e) => e.route), v.players.map((p) => p.face ?? p.seat));
     board.setTrouble(v.trouble, v.cut, news.find((e) => e.type === 'strike'));
     if (ses?.demo) return;
     if (first) deeds = []; (first ? v.events : news).forEach(note1);

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mapOf } from '../../shared/maps.js';
 import { PLAYER, CARD, TROUBLE } from './look.js';
+import { captain } from './captains.js';
+const CASING = '#0a1a30';
 import { pictureURL } from './landmarks.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -79,7 +81,6 @@ function sticker(im) {
   return tex(canvas(512, 512, (g) => { g.shadowColor = 'rgba(20,14,4,.55)'; g.shadowBlur = 12; g.shadowOffsetX = 5; g.shadowOffsetY = 7; g.drawImage(cut, 0, 0); g.shadowColor = 'transparent'; g.filter = 'contrast(1.15) saturate(1.2)'; for (const _ of [1, 2]) g.drawImage(im, 16, 16, 480, 480); }));
 }
 const glowTex = () => tex(canvas(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.25, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }));
-const ribbonTex = () => tex(canvas(4, 64, (g) => { const r = g.createLinearGradient(0, 0, 0, 64); r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(.5, 'rgba(255,255,255,.8)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 4, 64); }));
 
 function slotTexture(c) {
   const k = CARD[c];
@@ -162,7 +163,7 @@ export class Board {
     for (const c of CITIES) if (c.isle) { for (const [k, y, mat] of [[1.14, .035, sand], [.94, .055, grass]]) { const m = new THREE.Mesh(isle, mat); m.position.set(c.x + .03, y, c.z - .02); m.scale.set(k, 1, k * .8); m.castShadow = m.receiveShadow = true; S.add(m); } }
 
     // cities
-    const gt = this.glow = glowTex(); this.ribbon = ribbonTex(); this.city = {};
+    const gt = this.glow = glowTex(); this.city = {};
     const base = new THREE.CylinderGeometry(.115, .13, .06, 24), cap = new THREE.CylinderGeometry(.075, .085, .06, 24), dark = new THREE.MeshStandardMaterial({ color: '#0c2238' });
     for (const c of CITIES) {
       const a = new THREE.Mesh(base, dark), b = new THREE.Mesh(cap, new THREE.MeshStandardMaterial({ color: '#fff6df', emissive: '#fff6df', emissiveIntensity: .25 }));
@@ -263,7 +264,8 @@ export class Board {
   pick(e) { this.onRoute?.(this.hit(e)); }
 
   // Bring the board in line with a new game state; anything in `animate` gets laid by ship.
-  sync(owner, animate = []) {
+  sync(owner, animate = [], faces) {
+    if (faces) this.faces = faces;
     ROUTES.forEach((r) => {
       const was = this.owner[r.id], now = owner[r.id]; if (was === now) return;
       this.owner[r.id] = now; if (this.lines[r.id]) { this.scene.remove(this.lines[r.id].g); this.lines[r.id].g.traverse((o) => o.geometry?.dispose()); delete this.lines[r.id]; }
@@ -273,25 +275,35 @@ export class Board {
   lay(r, seat, animate) {
     const L = LINES[r.id], hex = PLAYER[seat], g = new THREE.Group(), y = .19;
     const path = new THREE.CatmullRomCurve3(Array.from({ length: 41 }, (_, i) => L.at(i / 40).setY(y))), N = 80;
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(path, N, .042, 7), new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: .55, roughness: .4 })); tube.castShadow = true;
-    const rg = strip(L, [[0, 1]], .2, y - .045, N), idx = rg.index.array;
-    const glow = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ map: this.ribbon, color: hex, transparent: true, opacity: .55, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); glow.renderOrder = 2;
-    const beads = Array.from({ length: r.len }, (_, i) => { const b = new THREE.Mesh(new THREE.CapsuleGeometry(.068, .1, 3, 10), new THREE.MeshStandardMaterial({ color: '#fff8e6', emissive: hex, emissiveIntensity: .35 })), t = (i + .5) / r.len, d = L.dir(t); b.position.copy(L.at(t).setY(y)); b.rotation.set(0, -Math.atan2(d.z, d.x), Math.PI / 2); b.castShadow = true; return b; });
-    const pulse = this.spark(hex, .3), body = new THREE.Group(); body.add(tube, glow, ...beads); if (r.over) body.traverse((o) => { if (o.material) o.material.clippingPlanes = this.clip; }); const all = this.copies(r, body), show = (f) => all.forEach((c) => c.children.slice(2).forEach((q, i) => { q.visible = f(i); })); g.add(...all, pulse); this.scene.add(g); const line = this.lines[r.id] = { g, L, pulse, off: (r.id * .37) % 1, y, hex, tube, glow, beads }; if (this.cut?.[r.id]) this.dim(line, true);
+    // Pure player color on a dark casing, so an owner reads the same on sea and land and never washes out.
+    const flat = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }), tube = new THREE.Mesh(new THREE.TubeGeometry(path, N, .06, 7), flat(hex)); tube.castShadow = true;
+    const rg = strip(L, [[0, 1]], .1, y - .02, N), idx = rg.index.array, glow = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: CASING, side: THREE.DoubleSide, toneMapped: false }));
+    const beads = Array.from({ length: r.len }, (_, i) => { const b = new THREE.Mesh(new THREE.CapsuleGeometry(.125, .1, 3, 12), flat(CASING)), top = new THREE.Mesh(new THREE.CapsuleGeometry(.09, .1, 3, 12), flat(hex)), t = (i + .5) / r.len, d = L.dir(t); top.position.x = .09; b.add(top); b.position.copy(L.at(t).setY(y)); b.rotation.set(0, -Math.atan2(d.z, d.x), Math.PI / 2); return b; });
+    const pulse = this.spark(hex, .3), body = new THREE.Group(); body.add(tube, glow, ...beads); if (r.over) body.traverse((o) => { if (o.material) o.material.clippingPlanes = this.clip; }); const all = this.copies(r, body), show = (f) => all.forEach((c) => c.children.slice(2).forEach((q, i) => { q.visible = f(i); })); g.add(...all, pulse); this.scene.add(g); const face = r.len > 1 ? this.token(seat) : null; if (face) { face.position.copy(L.pos(.5).setY(.36)); g.add(face); } const line = this.lines[r.id] = { g, L, pulse, face, off: (r.id * .37) % 1, y, hex, tube, glow, beads }; if (this.cut?.[r.id]) this.dim(line, true);
     if (!animate) { this.renderer.shadowMap.needsUpdate = true; return; }
-    const ship = shipModel(hex); this.scene.add(ship); pulse.visible = false; show(() => false); const ti = tube.geometry.index.count, gi = idx.length;
+    const ship = shipModel(hex); this.scene.add(ship); pulse.visible = false; if (face) face.visible = false; show(() => false); const ti = tube.geometry.index.count, gi = idx.length;
     this.run(.9 + r.len * .22, (t) => {
       const k = smooth(Math.min(1, t / .9)), p = L.pos(k), d = L.dir(k); ship.position.set(p.x, .2 + Math.sin(this.time * 7) * .012, p.z); ship.rotation.y = -Math.atan2(d.z, d.x); ship.scale.setScalar(1.25 * (t < .9 ? Math.min(1, t * 8) : (1 - t) * 10));
       tube.geometry.setDrawRange(0, Math.floor(N * k) * ti / N); rg.setDrawRange(0, Math.floor(N * k) * gi / N); show((i) => k > (i + .5) / r.len);
-    }, () => { this.scene.remove(ship); tube.geometry.setDrawRange(0, Infinity); rg.setDrawRange(0, Infinity); show(() => true); if (this.lines[r.id] === line) pulse.visible = !this.cut?.[r.id]; this.renderer.shadowMap.needsUpdate = true; });
+    }, () => { this.scene.remove(ship); tube.geometry.setDrawRange(0, Infinity); rg.setDrawRange(0, Infinity); show(() => true); if (this.lines[r.id] === line) { pulse.visible = !this.cut?.[r.id]; if (face) face.visible = !this.cut?.[r.id]; } this.renderer.shadowMap.needsUpdate = true; });
   }
-  spark(hex, size) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: new THREE.Color(hex).lerp(new THREE.Color('#fff'), .45), transparent: true, depthTest: false, toneMapped: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(size); s.renderOrder = 4; return s; }
+  spark(hex, size) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: new THREE.Color(hex).lerp(new THREE.Color('#fff'), .3), transparent: true, depthTest: false, toneMapped: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(size); s.renderOrder = 4; return s; }
 
   // ---- trouble at sea ----
   badge(path, fill, ring, size) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(canvas(128, 128, (g) => { g.beginPath(); g.arc(64, 64, 56, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 9; g.strokeStyle = ring; g.stroke(); g.translate(28, 28); g.scale(3, 3); g.fillStyle = '#fff'; g.fill(new Path2D(path), 'evenodd'); })), depthTest: false, transparent: true, toneMapped: false })); s.scale.setScalar(size); s.renderOrder = 7; return s;
   }
-  dim(line, cut) { const m = line.tube.material, h = cut ? '#4a535c' : line.hex; m.color.set(h); m.emissive.set(cut ? '#000' : line.hex); line.glow.material.opacity = cut ? 0 : .55; line.beads.forEach((b) => { b.material.color.set(cut ? '#6d757c' : '#fff8e6'); b.material.emissive.set(cut ? '#000' : line.hex); }); line.pulse.visible = !cut; }
+  dim(line, cut) { const h = cut ? '#5b646d' : line.hex; line.tube.material.color.set(h); line.beads.forEach((b) => b.children[0].material.color.set(h)); line.pulse.visible = !cut; if (line.face) line.face.visible = !cut; }
+  // The owner's captain on a small token, one shared picture per seat.
+  token(seat) {
+    const f = this.faces?.[seat] ?? seat, key = `${seat}:${f}`; this.tokens ||= {};
+    if (!this.tokens[key]) {
+      const m = this.tokens[key] = new THREE.SpriteMaterial({ depthTest: false, transparent: true, toneMapped: false }), im = new Image();
+      const draw = (g) => { g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fillStyle = CASING; g.fill(); g.beginPath(); g.arc(64, 64, 57, 0, 7); g.fillStyle = PLAYER[seat]; g.fill(); if (!im.naturalWidth) return; g.save(); g.beginPath(); g.arc(64, 64, 44, 0, 7); g.clip(); g.drawImage(im, 4, 18, 120, 90); g.restore(); };
+      const cv = canvas(128, 128, draw); m.map = tex(cv); im.onload = () => { draw(cv.getContext('2d')); m.map.needsUpdate = true; }; im.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(captain(f).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" '));
+    }
+    const o = new THREE.Sprite(this.tokens[key]); o.scale.setScalar(WRAP ? .5 : .44); o.renderOrder = 5; return o;
+  }
   // t: { route, kind } or null. cut: true for every broken cable. hit: this trouble struck just now.
   // Small targets on the cables you may send trouble after.
   aimAt(ids) {
