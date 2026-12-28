@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mapOf } from '../../shared/maps.js';
 import { PLAYER, CARD, TROUBLE } from './look.js';
-import { captain } from './captains.js';
+import { captainURL } from './captains.js';
 const CASING = '#0a1a30';
 import { pictureURL } from './landmarks.js';
 
@@ -319,8 +319,8 @@ export class Board {
     const f = this.faces?.[seat] ?? seat, key = `${seat}:${f}`; this.tokens ||= {};
     if (!this.tokens[key]) {
       const m = this.tokens[key] = new THREE.SpriteMaterial({ depthTest: false, transparent: true, toneMapped: false }), im = new Image();
-      const draw = (g) => { g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fillStyle = CASING; g.fill(); g.beginPath(); g.arc(64, 64, 57, 0, 7); g.fillStyle = PLAYER[seat]; g.fill(); if (!im.naturalWidth) return; g.save(); g.beginPath(); g.arc(64, 64, 44, 0, 7); g.clip(); g.drawImage(im, 4, 18, 120, 90); g.restore(); };
-      const cv = canvas(128, 128, draw); m.map = tex(cv); im.onload = () => { draw(cv.getContext('2d')); m.map.needsUpdate = true; }; im.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(captain(f).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" '));
+      const draw = (g) => { g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fillStyle = CASING; g.fill(); g.beginPath(); g.arc(64, 64, 57, 0, 7); g.fillStyle = PLAYER[seat]; g.fill(); if (!im.naturalWidth) return; g.save(); g.beginPath(); g.arc(64, 64, 46, 0, 7); g.clip(); const q = im.naturalWidth * .84; g.imageSmoothingQuality = 'high'; g.drawImage(im, im.naturalWidth * .08, im.naturalHeight * .07, q, q, 18, 18, 92, 92); g.restore(); };
+      const cv = canvas(128, 128, draw); m.map = tex(cv); im.onload = () => { draw(cv.getContext('2d')); m.map.needsUpdate = true; }; im.src = captainURL(f);
     }
     const o = new THREE.Sprite(this.tokens[key]); o.scale.setScalar(WRAP ? .36 : .33); o.renderOrder = 5; return o;
   }

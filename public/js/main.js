@@ -3,7 +3,7 @@ import { Board } from './board.js';
 import { LocalSession, OnlineSession, store, PACE } from './session.js';
 import { PLAYER, CARD, TROUBLE } from './look.js';
 import { sound } from './sound.js';
-import { art, artSheet } from './art.js';
+import { art } from './art.js';
 import { captain, CAPTAINS } from './captains.js';
 import { mapOf } from '../../shared/maps.js';
 import { Game, GUARD, MEND, QUIET_ROUNDS, DRAW, COLORS, SHIP, ROUTE_POINTS, LONGEST_BONUS, linePath } from '../../shared/engine.js';
@@ -16,7 +16,7 @@ const sym = (c) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${CARD[
 const tint = (c) => `--b:${CARD[c].hex};--i:${CARD[c].ink}`;
 const X = '<button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
 const face = (c) => `${art(c)}<i class="suit">${sym(c)}</i>`; // a card: its picture, and its symbol in the corner
-document.body.insertAdjacentHTML('afterbegin', artSheet() + '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="mini"></defs></svg>');
+document.body.insertAdjacentHTML('afterbegin', '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="mini"></defs></svg>');
 // a contract's two ports on a thumbnail of the map
 const mini = (id) => { const k = CONTRACTS[id], a = CITY[k.a], b = CITY[k.b], B = M.BOUNDS, w = B.x1 - B.x0, h = B.z1 - B.z0, u = w / 46, far = M.wrap && Math.abs(a.x - b.x) > w * .62; return `<svg class="mini${M.wrap ? '' : ' sq'}" viewBox="${B.x0} ${B.z0} ${w} ${h}" aria-hidden="true"><use href="#mini-${M.id}"/>${far ? '' : `<path d="M${a.x} ${a.z}Q${(a.x + b.x) / 2} ${Math.min(a.z, b.z) - Math.abs(a.x - b.x) * .16} ${b.x} ${b.z}" fill="none" stroke="#ff5a3c" stroke-width="${u * .7}" stroke-dasharray="${u * 1.3} ${u * .9}" stroke-linecap="round"/>`}${[a, b].map((c) => `<circle cx="${c.x}" cy="${c.z}" r="${u * 1.35}" fill="#ff5a3c" stroke="#fff" stroke-width="${u * .55}"/>`).join('')}</svg>`; };
 
