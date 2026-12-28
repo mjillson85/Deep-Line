@@ -9,13 +9,16 @@ export const LAST_CALL = 2;                    // this many or fewer left trigge
 export const HEAD_START = [0, 1, 1, 2, 2];     // extra opening cards by turn order, so going later is no handicap
 export const LONGEST_BONUS = 10;
 export const MIN_PLAYERS = 2, MAX_PLAYERS = 5;
-export const GUARD = 2;                        // matching cards to protect a cable, if you have no repair ship
+export const guardCost = (route) => Math.ceil(route.len / 2); // matching cards to protect a cable, if you have no repair ship: 1, 2 or 3 by length
+export const LEASES = 2, LEASE = 3, LEASE_POINTS = 3; // leases each, matching cards each costs, points for each one never used
 export const MEND = 3;                         // matching cards to mend a cut cable, if you have no repair ship
 export const TROUBLE = ['shark', 'storm', 'anchor'];
-export const GAP = 3;                          // rounds from one piece of trouble to the next
+export const gapFor = (players) => (players === 2 ? 5 : 3); // rounds from one piece of trouble to the next
 export const QUIET_ROUNDS = 8;                        // no trouble until everyone has had this many turns
 const SIZE = { atlantic: [12, 12], world: [16, 16] }; // cards of each color, repair ships
 const MARKET = 5, HAND = 6;
+export const FLUSH = 3;                        // this many face-up cards of one color and the whole row is swapped
+export const TUNE = { flush: true, leases: true, once: true, guard: true }; // switches for tools/simulate.mjs only
 export const DRAW = 3;                         // cards taken on a drawing turn, unless the room picks 2
 
 export const cableFor = (map, players) => MAPS[map].cables - (map === 'world' && players === 5 ? 5 : 0); // five companies on one map: a little less each, so it ends on time
@@ -28,8 +31,8 @@ export class Game {
     if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) throw new Error('2 to 5 players');
     const s = this.s = {
       map, draw: draw === 2 ? 2 : 3, troubleOn: !!trouble, trouble: null, aim: null, lastHit: -1, cut: ROUTES.map(() => false), rng: seed >>> 0, phase: 'setup', turn: 0, drawn: 0, turnsLeft: null, finalBy: null, seq: 0, turnNo: 1,
-      players: players.map((p, i) => ({ id: p.id, name: p.name, bot: !!p.bot, face: p.face ?? i, seat: i, score: 0, cables: cableFor(map, players.length), hand: {}, contracts: [], offer: null })),
-      owner: ROUTES.map(() => -1), deck: [], discard: [], market: [], contracts: CONTRACTS.map((c) => c.id), events: [], results: null, race: [],
+      players: players.map((p, i) => ({ id: p.id, name: p.name, bot: !!p.bot, face: p.face ?? i, seat: i, score: 0, cables: cableFor(map, players.length), hand: {}, contracts: [], offer: null, leases: [] })),
+      owner: ROUTES.map(() => -1), deck: [], discard: [], market: [], contracts: CONTRACTS.map((c) => c.id), events: [], results: null, race: [], struck: [], held: false,
     };
     for (const c of COLORS) for (let i = 0; i < PER_COLOR; i++) s.deck.push(c);
     for (let i = 0; i < SHIPS; i++) s.deck.push(SHIP);
@@ -41,6 +44,8 @@ export class Game {
   get map() { return mapOf(this.s.map); }
   // Cable that is working right now: cut lines still belong to their owner but carry nothing.
   get live() { return this.s.owner.map((o, i) => (this.s.cut[i] ? -1 : o)); }
+  // The same, as one company's contracts see it: rival cables it has leased count as its own.
+  linked(seat) { const p = this.s.players[seat], live = this.live; for (const id of p.leases || []) if (live[id] >= 0) live[id] = seat; return live; }
   static load(state) { const g = Object.create(Game.prototype); g.s = state; return g; }
 
   rand() { // mulberry32
@@ -57,11 +62,13 @@ export class Game {
     if (!s.deck.length && s.discard.length) { s.deck = s.discard; s.discard = []; this.shuffle(s.deck); }
     return s.deck.pop();
   }
-  fillMarket() {
+  fillMarket(tries = 0) {
     // Repair ships are never dealt face up: any that turn up are shuffled back into the mystery pile.
     const s = this.s, held = [];
     while (s.market.length < MARKET) { const c = this.drawDeck(); if (!c) break; if (c === SHIP) held.push(c); else s.market.push(c); }
     for (const c of held) s.deck.splice(Math.floor(this.rand() * (s.deck.length + 1)), 0, c);
+    // Three or more of a color clog the row: sweep it away and deal five new ones.
+    if (TUNE.flush && tries < 4 && s.market.length === MARKET && s.deck.length + s.discard.length >= 2 * MARKET && COLORS.some((c) => s.market.filter((m) => m === c).length >= FLUSH)) { s.discard.push(...s.market); s.market = []; this.fillMarket(tries + 1); if (!tries) this.log('flush', { p: s.turn }); }
   }
 
   get current() { return this.s.players[this.s.turn]; }
@@ -110,6 +117,8 @@ export class Game {
     if (s.phase !== 'play') return 'Waiting for everyone to choose contracts';
     if (p !== this.current) return 'Not your turn';
     if (p.offer) return 'Choose your contracts first';
+    if (s.held && !['defend', 'done'].includes(a.type)) return 'Protect your cable or let it go';
+    if (a.type === 'done') { if (!s.held) return 'Take your turn first'; this.endTurn(); return null; }
     if (a.type !== 'pass') s.passes = 0;
     if (a.type === 'draw') {
       if (a.slot === 'deck') {
@@ -131,11 +140,18 @@ export class Game {
     if (a.type === 'defend' || a.type === 'repair') { // free: neither one uses up your turn
       const fix = a.type === 'repair', id2 = fix ? a.route : s.trouble?.route;
       if (fix ? !(s.cut[id2] && s.owner[id2] === p.seat) : !(s.trouble && s.owner[id2] === p.seat)) return fix ? 'That cable is not yours to repair' : 'Nothing of yours is in danger';
-      const cost = a.color === SHIP ? 1 : fix ? MEND : GUARD; if (!COLORS.includes(a.color) && a.color !== SHIP) return 'Choose a card to pay with';
+      const cost = a.color === SHIP ? 1 : fix ? MEND : TUNE.guard ? guardCost(this.map.ROUTES[id2]) : 2; if (!COLORS.includes(a.color) && a.color !== SHIP) return 'Choose a card to pay with';
       if ((p.hand[a.color] || 0) < cost) return 'You do not have the cards for that';
       p.hand[a.color] -= cost; for (let i = 0; i < cost; i++) s.discard.push(a.color);
       if (fix) s.cut[id2] = false; this.log(fix ? 'repair' : 'defend', { p: p.seat, route: id2, kind: s.trouble?.kind }); if (fix) this.checkRace(p);
-      if (!fix) s.trouble = null; if (s.market.length < MARKET) this.fillMarket(); return null;
+      if (!fix) s.trouble = null; if (s.market.length < MARKET) this.fillMarket(); if (s.held) this.endTurn(); return null;
+    }
+    if (a.type === 'lease') { // free: pay to use one rival cable for your contracts, for the rest of the game
+      const o = s.owner[a.route]; p.leases ||= []; if (!TUNE.leases || p.leases.length >= LEASES) return 'You have no leases left';
+      if (!(o >= 0) || o === p.seat) return 'Only a rival\'s cable can be leased'; if (p.leases.includes(a.route)) return 'You already lease that cable';
+      if (!COLORS.includes(a.color) || (p.hand[a.color] || 0) < LEASE) return `You need ${LEASE} matching cards for a lease`;
+      p.hand[a.color] -= LEASE; for (let i = 0; i < LEASE; i++) s.discard.push(a.color); p.leases.push(a.route); if (s.market.length < MARKET) this.fillMarket();
+      this.log('lease', { p: p.seat, route: a.route, from: o }); return null;
     }
     if (a.type === 'aim') { // free, like protecting: the company in last place picks the cable the trouble goes after
       if (s.aim?.seat !== p.seat) return 'The trouble is not yours to send';
@@ -168,6 +184,9 @@ export class Game {
 
   endTurn() {
     const s = this.s, p = this.current;
+    // Last chance: cards you just took can still save a cable that is about to be hit.
+    if (s.trouble && !s.held && s.owner[s.trouble.route] === p.seat) { const need = guardCost(this.map.ROUTES[s.trouble.route]); if (p.hand[SHIP] || COLORS.some((c) => (p.hand[c] || 0) >= need)) { s.held = true; return; } }
+    s.held = false;
     if (s.aim?.seat === p.seat) { const t = this.targets(p.seat); if (t.length) this.send(t[Math.floor(this.rand() * t.length)], p.seat); else s.aim = null; } // did not choose: the sea chooses
     s.drawn = 0; s.turnNo++; s.rounds = Math.floor((s.turnNo - 1) / s.players.length);
     if (s.turnsLeft !== null) { if (--s.turnsLeft <= 0) return this.finish(); }
@@ -184,16 +203,16 @@ export class Game {
     if (s.trouble || s.aim || s.turnsLeft !== null || s.turnNo <= QUIET_ROUNDS * n || s.turnNo < (s.calm || 0) || (s.turnNo - 1) % n) return;
     const low = Math.min(...s.players.map((p) => p.score)), behind = s.players.filter((p) => p.score === low && this.targets(p.seat).length); if (!behind.length) return;
     behind.sort((a, b) => (b.seat - s.turn + n) % n - (a.seat - s.turn + n) % n); // a new round is starting, so s.turn is whoever plays first
-    s.aim = { seat: behind[0].seat }; s.calm = s.turnNo + n * GAP; this.log('aiming', { p: s.aim.seat });
+    s.aim = { seat: behind[0].seat }; s.calm = s.turnNo + n * (TUNE.guard ? gapFor(n) : 3); this.log('aiming', { p: s.aim.seat });
   }
   // Cables this company may send trouble after: any working cable of a rival, but with 3 or more players not the company hit last time.
   targets(seat) {
-    const s = this.s, ok = (r, spare) => s.owner[r.id] >= 0 && s.owner[r.id] !== seat && !s.cut[r.id] && (spare || s.owner[r.id] !== s.lastHit);
+    const s = this.s, ok = (r, spare) => s.owner[r.id] >= 0 && s.owner[r.id] !== seat && !s.cut[r.id] && !(TUNE.once && s.struck?.includes(r.id)) && (spare || s.owner[r.id] !== s.lastHit);
     const t = this.map.ROUTES.filter((r) => ok(r, s.players.length < 3)); return (t.length ? t : this.map.ROUTES.filter((r) => ok(r, true))).map((r) => r.id);
   }
   send(route, by) {
     const s = this.s, r = this.map.ROUTES[route], kind = r.len <= 2 ? 'anchor' : TROUBLE[Math.floor(this.rand() * 2)];
-    s.aim = null; s.lastHit = s.owner[route]; s.trouble = { route, kind, due: s.turnNo + s.players.length, by }; this.log('trouble', { p: s.owner[route], route, kind, by });
+    s.aim = null; s.lastHit = s.owner[route]; (s.struck ||= []).push(route); s.trouble = { route, kind, due: s.turnNo + s.players.length, by }; this.log('trouble', { p: s.owner[route], route, kind, by });
   }
 
   // First and second to join enough continents in one working network are paid on the spot, and keep it.
@@ -208,12 +227,12 @@ export class Game {
     const s = this.s, { ROUTES, CONTRACTS } = this.map, live = this.live; s.phase = 'over'; s.trouble = null; s.aim = null;
     const longest = s.players.map((p) => longestLine(live, p.seat, ROUTES)); const best = Math.max(...longest);
     s.results = s.players.map((p) => {
-      const contracts = p.contracts.map((id) => ({ id, done: connected(live, p.seat, CONTRACTS[id].a, CONTRACTS[id].b, ROUTES) }));
+      const mine = this.linked(p.seat), spare = TUNE.leases ? (LEASES - (p.leases || []).length) * LEASE_POINTS : 0, contracts = p.contracts.map((id) => ({ id, done: connected(mine, p.seat, CONTRACTS[id].a, CONTRACTS[id].b, ROUTES) }));
       const won = contracts.filter((c) => c.done).reduce((t, c) => t + CONTRACTS[c.id].pts, 0);
       const lost = contracts.filter((c) => !c.done).reduce((t, c) => t + CONTRACTS[c.id].pts, 0);
       const bonus = best > 0 && longest[p.seat] === best ? LONGEST_BONUS : 0;
       const race = RACE_POINTS[(s.race || []).indexOf(p.seat)] || 0;
-      return { seat: p.seat, routes: p.score - race, race, won, lost, longest: longest[p.seat], bonus, total: p.score + won - lost + bonus, contracts };
+      return { seat: p.seat, routes: p.score - race, race, won, lost, spare, longest: longest[p.seat], bonus, total: p.score + won - lost + bonus + spare, contracts };
     }).sort((a, b) => b.total - a.total || b.contracts.filter((c) => c.done).length - a.contracts.filter((c) => c.done).length || b.longest - a.longest);
     for (const r of s.results) r.win = r.total === s.results[0].total; // equal totals share the win
     for (const r of s.results) s.players[r.seat].score = r.total;
@@ -225,14 +244,14 @@ export class Game {
   get lands() { if (this.landSeq !== this.s.seq) { this.landSeq = this.s.seq; const live = this.live; this.landList = this.s.players.map((p) => [...reach(live, p.seat, this.s.map, this.map.ROUTES).names]); } return this.landList; }
   // What one player is allowed to see. Other hands and contracts are only ever counts.
   view(id) {
-    const s = this.s, me = this.player(id), { ROUTES, CONTRACTS } = this.map, live = this.live;
+    const s = this.s, me = this.player(id), { ROUTES, CONTRACTS } = this.map, mine = me ? this.linked(me.seat) : null;
     return {
       map: s.map, draw: s.draw || 2, troubleOn: s.troubleOn, trouble: s.trouble, aim: s.aim || null, cut: s.cut.slice(),
       phase: s.phase, turn: s.turn, turnNo: s.turnNo, drawn: s.drawn, turnsLeft: s.turnsLeft, finalBy: s.finalBy,
       owner: s.owner.slice(), market: s.market.slice(), deck: s.deck.length + s.discard.length, contractsLeft: s.contracts.length,
-      players: s.players.map((p) => ({ id: p.id, name: p.name, bot: p.bot, face: p.face, seat: p.seat, score: p.score, cables: p.cables, line: this.lines[p.seat], lands: this.lands[p.seat], cards: Object.values(p.hand).reduce((a, b) => a + b, 0), contracts: p.contracts.length, choosing: !!p.offer })),
+      players: s.players.map((p) => ({ id: p.id, name: p.name, bot: p.bot, face: p.face, seat: p.seat, score: p.score, cables: p.cables, line: this.lines[p.seat], lands: this.lands[p.seat], cards: Object.values(p.hand).reduce((a, b) => a + b, 0), contracts: p.contracts.length, leases: (p.leases || []).slice(), choosing: !!p.offer })),
       events: s.events.slice(-30), results: s.results, race: (s.race || []).slice(), storm: this.storm,
-      you: me ? { seat: me.seat, hand: { ...me.hand }, offer: me.offer && me.offer.slice(), contracts: me.contracts.map((c) => ({ id: c, done: connected(live, me.seat, CONTRACTS[c].a, CONTRACTS[c].b, ROUTES) })), mustPass: s.phase === 'play' && me === this.current && !me.offer && !s.drawn && this.mustPass(), targets: s.aim?.seat === me.seat ? this.targets(me.seat) : null } : null,
+      you: me ? { seat: me.seat, hand: { ...me.hand }, offer: me.offer && me.offer.slice(), contracts: me.contracts.map((c) => ({ id: c, done: connected(mine, me.seat, CONTRACTS[c].a, CONTRACTS[c].b, ROUTES) })), held: !!s.held && me === this.current, linked: mine, mustPass: s.phase === 'play' && me === this.current && !me.offer && !s.drawn && this.mustPass(), targets: s.aim?.seat === me.seat ? this.targets(me.seat) : null } : null,
     };
   }
 }

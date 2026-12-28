@@ -3,7 +3,7 @@ const lists = {
   world: { Asia: 'bom cmb jkt hkg mnl sha tyo mus', Oceania: 'per drw syd akl gum fij hnl tah eas', 'North America': 'anc sea sfo aca pan sju mia nol nyc stj', 'South America': 'gal lim val hor bue rio rec ccs', Europe: 'rey sou brg lis azo', Africa: 'can dak lag lua cpt mom mru' },
   atlantic: { 'North America': 'nuk stj hal bos nyc cha bmu mia hav nol ver cun kin sju pan', 'South America': 'ccs cay for rec rio', Europe: 'rey brg dub lon lis azo', Africa: 'cas can cav dak acc lua' },
 };
-export const RACE = { world: 5, atlantic: 4 };  // continents to link with one unbroken network
+export const RACE = { world: 5, atlantic: 4 };  // continents to link with one unbroken network. All six on the World was tested: with 2 or 3 players almost nobody got there
 export const RACE_POINTS = [10, 5];             // first and second company to do it
 export const CONTINENT = Object.fromEntries(Object.entries(lists).map(([m, l]) => [m, Object.fromEntries(Object.entries(l).flatMap(([k, v]) => v.split(' ').map((c) => [c, k])))]));
 

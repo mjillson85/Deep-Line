@@ -126,8 +126,8 @@ export class Room {
       let err; try { err = g.act(p.id, decide(g.view(p.id), m?.bot || 'medium')); } catch (e) { err = e; }
       if (err) { // never let one bad bot move stall or crash a room: make the plainest legal move instead
         console.error('bot move refused:', err); const offer = g.view(p.id).you?.offer;
-        const plain = offer ? [{ type: 'keep', ids: offer }] : [{ type: 'draw', slot: 'deck' }, ...g.s.market.map((_, slot) => ({ type: 'draw', slot })), { type: 'pass' }];
-        if (!plain.some((a) => !g.act(p.id, a))) { this.timer = setTimeout(() => this.push(), 5000); return; }
+        const plain = offer ? [{ type: 'keep', ids: offer }] : [{ type: 'done' }, { type: 'draw', slot: 'deck' }, ...g.s.market.map((_, slot) => ({ type: 'draw', slot })), { type: 'pass' }];
+        if (!plain.some((a) => { try { return !g.act(p.id, a); } catch { return false; } })) { this.timer = setTimeout(() => this.push(), 5000); return; }
       }
       if (!m?.bot && m?.connected && this.late !== this.clockTurn) this.late = this.clockTurn, this.system(`${p.name} ran out of time, so the first mate moved for them.`);
       this.push();

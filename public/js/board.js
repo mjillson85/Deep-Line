@@ -341,6 +341,11 @@ export class Board {
     const geo = cut ? fleetGeo('cut') : fleetGeo(line.seat, line.seat === this.me); line.g.traverse((o) => { if (o.geometry?.attributes.color) o.geometry = geo; }); if (line.face) line.face.visible = !cut && lit;
   }
   // Light up one company's network and turn the rest down. null puts everything back.
+  // A leased cable carries the tenant's captain near its end.
+  setLeases(list) {
+    const key = JSON.stringify([list, this.faces]); if (!this.scene || (key === this.leaseKey && this.leaseOn === this.scene)) return; this.leaseKey = key; this.leaseOn = this.scene; if (this.leases) this.scene.remove(this.leases); const G = this.leases = new THREE.Group();
+    list.forEach(([id, seat], i) => { const o = this.token(seat), n = list.slice(0, i).filter(([k]) => k === id).length; o.scale.multiplyScalar(.85); o.position.copy(LINES[id].pos(n ? .8 : .22)).setY(.42); G.add(o); }); this.scene.add(G);
+  }
   // Captains on the score track. They walk to a new score a space at a time and fan out when they share a space.
   setScores(scores, now = false) {
     if (!this.scene) return; const S = this.racers ||= [];
