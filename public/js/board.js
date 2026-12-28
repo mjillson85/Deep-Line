@@ -76,14 +76,17 @@ function sticker(im) {
 }
 const glowTex = () => tex(canvas(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.25, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }));
 
+// Empty routes: bold sections of the card's color on one dark line. Not payable yet = same hue, a little deeper.
+const ROUTE_INK = { R: '#ff3b30', O: '#ff9500', Y: '#ffd60a', G: '#34d058', B: '#3da5ff', V: '#b36bff', K: '#1c1f26', W: '#ffffff', '*': '#9fabb9' };
 function slotTexture(c, bright) {
-  const k = CARD[c], ink = new THREE.Color(c === '*' ? '#c3c9ce' : k.hex); if (!bright) ink.lerp(new THREE.Color('#6d7f8c'), .14).multiplyScalar(.92);
-  return tex(canvas(160, 48, (g) => {
-    g.beginPath(); g.roundRect(2, 2, 156, 44, 12); g.fillStyle = c === 'K' || c === 'B' ? '#ffffff' : '#07203f'; g.fill();
-    g.beginPath(); g.roundRect(7, 7, 146, 34, 8); g.fillStyle = '#' + ink.getHexString(); g.fill();
-    if (c !== '*') { g.translate(80 - 20, 24 - 13); g.scale(1.65, 1.08); g.fillStyle = k.ink; g.globalAlpha = .9; g.fill(new Path2D(k.path), 'evenodd'); }
+  const ink = new THREE.Color(ROUTE_INK[c]), dark = '#08101e'; if (!bright) ink.lerp(new THREE.Color(dark), c === 'K' ? 0 : .1);
+  return tex(canvas(192, 72, (g) => {
+    g.beginPath(); g.roundRect(1, 1, 190, 70, 14); g.fillStyle = c === 'K' ? '#ffffff' : dark; g.fill();
+    g.beginPath(); g.roundRect(7, 7, 178, 58, 9); g.fillStyle = '#' + ink.getHexString(); g.fill();
+    if (c !== '*') { g.translate(96 - 27, 36 - 24); g.scale(2.25, 2); g.fillStyle = 'YWO'.includes(c) ? dark : '#fff'; g.fill(new Path2D(CARD[c].path), 'evenodd'); }
   }));
 }
+const plain = (hex) => tex(canvas(4, 4, (g) => { g.fillStyle = hex; g.fillRect(0, 0, 4, 4); }));
 
 // One cable ship stands on every section you own, the way a train car would. Shades are baked in, so the owner's color stays pure.
 const fleets = {}, afloat = {};
@@ -156,11 +159,14 @@ export class Board {
     }
 
     // route slots: one curved mesh per route
-    const mats = { dull: {}, bright: {} }; this.slotMats = []; for (const k in mats) for (const c of Object.keys(CARD)) this.slotMats.push(mats[k][c] = new THREE.MeshBasicMaterial({ map: slotTexture(c, k === 'bright'), transparent: true, toneMapped: false, side: THREE.DoubleSide }));
+    const mats = { dull: {}, bright: {} }; this.slotMats = []; for (const k in mats) for (const c of Object.keys(CARD)) this.slotMats.push(mats[k][c] = new THREE.MeshBasicMaterial({ map: slotTexture(c, k === 'bright'), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    const bed = (hex, clip) => { const m = new THREE.MeshBasicMaterial({ map: plain(hex), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, clippingPlanes: clip ? this.clip : null }); this.slotMats.push(m); return m; };
+    const beds = [false, true].map((clip) => ({ rim: [bed('#8fa6bb', clip), bed('#ffffff', clip)], line: bed('#08101e', clip) }));
     this.slot = ROUTES.map((r) => {
       const pair = [mats.dull[r.color], mats.bright[r.color]].map((q) => { if (!r.over) return q; q = q.clone(); q.clippingPlanes = this.clip; this.slotMats.push(q); return q; }), mat = pair[0];
-      const m = new THREE.Mesh(strip(LINES[r.id], Array.from({ length: r.len }, (_, i) => [(i + .05) / r.len, (i + .95) / r.len]), .07, SLOT_Y), mat); m.renderOrder = 1;
-      const g = new THREE.Group(); g.add(...this.copies(r, m)); g.userData.pair = pair; S.add(g); return g; });
+      const m = new THREE.Mesh(strip(LINES[r.id], Array.from({ length: r.len }, (_, i) => [(i + .04) / r.len, (i + .96) / r.len]), .098, SLOT_Y), mat); m.renderOrder = 3; m.userData.kind = 'slot';
+      const under = beds[r.over ? 1 : 0], full = Array.from({ length: r.len }, (_, i) => [i / r.len, (i + 1) / r.len]), rim = new THREE.Mesh(strip(LINES[r.id], full, .143, SLOT_Y - .008), under.rim[0]), line = new THREE.Mesh(strip(LINES[r.id], full, .125, SLOT_Y - .004), under.line); rim.renderOrder = 1; line.renderOrder = 2; rim.userData.kind = 'rim';
+      const g = new THREE.Group(); g.add(...this.copies(r, m), ...this.copies(r, rim), ...this.copies(r, line)); g.userData = { slot: pair, rim: under.rim }; S.add(g); return g; });
     // landmarks: flat pictures lying just above the land, under the cables
     for (const [k, x, z, q] of [...SIGHTS].sort((a, b) => a[2] - b[2])) {
       const im = new Image(), m = new THREE.Mesh(flat(q * 1.06, q * 1.06), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); m.visible = false; m.position.set(x, .07, z); S.add(m);
@@ -273,7 +279,7 @@ export class Board {
     const d = Math.min(this.far, Math.max((z1 - z0 + 2.4) / 2 / (t * this.inner.h / this.inner.H) / open, (x1 - x0 + 2.4) / 2 / (t * this.inner.w / this.inner.H), WRAP ? 13 : 10)); this.touched = true; this.go(V((x0 + x1) / 2, 0, (z0 + z1) / 2 + (1 - open) * d * t), d);
   }
 
-  placeSlots(r, lift = 0) { const m = this.slot[r.id], mat = m.userData.pair[this.ready.has(r.id) ? 1 : 0]; if (m.children[0].material !== mat) m.children.forEach((q) => { q.material = mat; }); m.position.y = lift; m.visible = this.owner[r.id] < 0; }
+  placeSlots(r, lift = 0) { const m = this.slot[r.id], on = this.ready.has(r.id) ? 1 : 0; for (const q of m.children) { const p = m.userData[q.userData.kind]; if (p) q.material = p[on]; } m.position.y = lift; m.visible = this.owner[r.id] < 0; }
   setReady(ids) { const was = this.ready; this.ready = new Set(ids); for (const id of was) if (!this.ready.has(id)) this.placeSlots(ROUTES[id]); if (calm) for (const id of ids) this.placeSlots(ROUTES[id], .09); }
 
   hit(e) {
