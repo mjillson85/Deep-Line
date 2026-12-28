@@ -40,6 +40,11 @@ function choose(v, min, hard) {
   const me = v.players[v.you.seat], base = new Set();
   for (const c of v.you.contracts) if (!c.done) (plan(v, CONTRACTS[c.id].a, CONTRACTS[c.id].b, base, hard) || []).forEach((r) => base.add(r));
   let best = null; const o = v.you.offer;
+  if (hard && v.phase !== 'setup') { // mid-game: whatever is already joined, plus the best value for cable that clearly fits; else the cheapest one
+    const cost = (id) => { const p = plan(v, CONTRACTS[id].a, CONTRACTS[id].b, base, hard); return p ? lens(p.filter((x) => !base.has(x)), ROUTES) : 99; }, free = o.filter((id) => cost(id) === 0), room = me.cables - lens(base, ROUTES);
+    const fit = o.filter((id) => cost(id) > 0 && cost(id) <= room / 2).sort((a, b) => CONTRACTS[b].pts / cost(b) - CONTRACTS[a].pts / cost(a))[0]; const ids = [...free, ...(fit === undefined ? [] : [fit])];
+    return { type: 'keep', ids: ids.length ? ids : [o.slice().sort((a, b) => CONTRACTS[a].pts - CONTRACTS[b].pts)[0]] };
+  }
   for (let m = 1; m < 1 << o.length; m++) {
     const ids = o.filter((_, i) => m >> i & 1); if (ids.length < Math.min(min, o.length)) continue;
     const set = new Set(base); let pts = 0;
@@ -114,7 +119,8 @@ export function decide(v, level = 'medium', rnd = Math.random) {
     if (!open || last) {
       const any = ROUTES.filter((r) => free(r) && Game.payments(r, you.hand).length).sort((a, b) => ROUTE_POINTS[b.len] - ROUTE_POINTS[a.len]);
       const leader = Math.min(...v.players.map((p) => p.cables));
-      if (!last && level === 'medium' && v.contractsLeft && me.cables >= 12 && leader > 9 && you.contracts.length < 5) return { type: 'offer' };
+      const rival = Math.max(...v.players.filter((p) => p.seat !== you.seat).map((p) => p.score)), floor = (v.map === 'world' ? 12 : 8) - (level === 'hard' && rival - me.score >= 15 ? (v.map === 'world' ? 4 : 2) : 0);
+      if (!last && level !== 'easy' && v.contractsLeft && me.cables >= floor && leader > 9 && you.contracts.length < (level === 'hard' ? 7 : 5) && !you.contracts.some((c) => !c.done)) return { type: 'offer' };
       if (any[0] && (last || level === 'hard' || any[0].len >= 4 || cards > 9 || me.cables < 6)) return pay(any[0], you.hand, want, ROUTES);
     }
   }

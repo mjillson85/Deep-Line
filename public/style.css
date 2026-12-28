@@ -226,3 +226,4 @@ button.chip{color:var(--i)}button.chip.swap::after{content:'';position:absolute;
 .hint{background:#ead9a6;border-radius:10px;padding:8px 12px}
 #coach{position:absolute;left:12px;right:12px;bottom:var(--below,14px);margin:auto;z-index:3;width:fit-content;max-width:min(560px,calc(100% - 24px));background:var(--cream);color:var(--ink);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px #000a;font-size:15px;line-height:1.4}#coach[hidden],.home #coach{display:none}#coach p{margin:0 0 8px}#coach div{display:flex;gap:8px}#coach button{min-height:44px;padding:4px 14px;border-radius:10px}#coach button:not(.go){background:#e4d3a2;color:var(--ink)}
 @media(min-width:900px){#coach{left:calc(var(--col,0px) + 24px);right:var(--right,12px)}}
+.score small{padding-right:10px}

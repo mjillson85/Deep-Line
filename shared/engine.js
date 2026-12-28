@@ -7,10 +7,11 @@ export const SHIP = '*';                       // the repair ship card stands in
 export const ROUTE_POINTS = [0, 1, 2, 4, 6, 8, 10];
 export const LAST_CALL = 2;                    // this many or fewer left triggers the final round
 export const HEAD_START = [0, 1, 1, 2, 2];     // extra opening cards by turn order, so going later is no handicap
-export const LONGEST_BONUS = 10;
+export const LONGEST_BONUS = 5;
+export const penalty = (pts) => Math.floor(pts / 2); // what an unfinished contract costs
 export const MIN_PLAYERS = 2, MAX_PLAYERS = 5;
 export const guardCost = (route) => Math.ceil(route.len / 2); // matching cards to protect a cable, if you have no repair ship: 1, 2 or 3 by length
-export const LEASES = 2, LEASE = 3, LEASE_POINTS = 3, TRADE = 3; // leases each, matching cards each costs, points for each one never used
+export const LEASES = 2, LEASE = 3, TRADE = 3; // leases each, matching cards a lease costs, matching cards a trade costs
 export const MEND = 3;                         // matching cards to mend a cut cable, if you have no repair ship
 export const TROUBLE = ['shark', 'storm', 'anchor'];
 export const gapFor = (players) => (players === 2 ? 5 : 3); // rounds from one piece of trouble to the next
@@ -234,12 +235,12 @@ export class Game {
     const s = this.s, { ROUTES, CONTRACTS } = this.map, live = this.live; s.phase = 'over'; s.trouble = null; s.aim = null;
     const longest = s.players.map((p) => longestLine(live, p.seat, ROUTES)); const best = Math.max(...longest);
     s.results = s.players.map((p) => {
-      const mine = this.linked(p.seat), spare = TUNE.leases ? (LEASES - (p.leases || []).length) * LEASE_POINTS : 0, contracts = p.contracts.map((id) => ({ id, done: connected(mine, p.seat, CONTRACTS[id].a, CONTRACTS[id].b, ROUTES) }));
+      const mine = this.linked(p.seat), contracts = p.contracts.map((id) => ({ id, done: connected(mine, p.seat, CONTRACTS[id].a, CONTRACTS[id].b, ROUTES) }));
       const won = contracts.filter((c) => c.done).reduce((t, c) => t + CONTRACTS[c.id].pts, 0);
-      const lost = contracts.filter((c) => !c.done).reduce((t, c) => t + CONTRACTS[c.id].pts, 0);
+      const lost = contracts.filter((c) => !c.done).reduce((t, c) => t + penalty(CONTRACTS[c.id].pts), 0);
       const bonus = best > 0 && longest[p.seat] === best ? LONGEST_BONUS : 0;
       const race = RACE_POINTS[(s.race || []).indexOf(p.seat)] || 0;
-      return { seat: p.seat, routes: p.score - race, race, won, lost, spare, longest: longest[p.seat], bonus, total: p.score + won - lost + bonus + spare, contracts };
+      return { seat: p.seat, routes: p.score - race, race, won, lost, longest: longest[p.seat], bonus, total: p.score + won - lost + bonus, contracts };
     }).sort((a, b) => b.total - a.total || b.contracts.filter((c) => c.done).length - a.contracts.filter((c) => c.done).length || b.longest - a.longest);
     for (const r of s.results) r.win = r.total === s.results[0].total; // equal totals share the win
     for (const r of s.results) s.players[r.seat].score = r.total;

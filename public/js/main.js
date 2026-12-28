@@ -6,7 +6,7 @@ import { sound } from './sound.js';
 import { art } from './art.js';
 import { captain, CAPTAINS } from './captains.js';
 import { mapOf } from '../../shared/maps.js';
-import { Game, guardCost, MEND, LEASES, LEASE, LEASE_POINTS, FLUSH, TRADE, QUIET_ROUNDS, gapFor, cableFor, DRAW, COLORS, SHIP, ROUTE_POINTS, LONGEST_BONUS, linePath } from '../../shared/engine.js';
+import { Game, guardCost, MEND, LEASES, LEASE, penalty, FLUSH, TRADE, QUIET_ROUNDS, gapFor, cableFor, DRAW, COLORS, SHIP, ROUTE_POINTS, LONGEST_BONUS, linePath } from '../../shared/engine.js';
 import { RACE, RACE_POINTS, CONTINENT } from '../../shared/continents.js';
 
 let M, ROUTES, CONTRACTS, CITY; // the map in play
@@ -135,15 +135,13 @@ const scores = () => tally || v.players.map((p) => p.score);
 function showdown() {
   const R = v.results, steps = [], own = (seat) => (seat === v.you?.seat ? 'Your' : `${v.players[seat].name}${v.players[seat].name.endsWith('s') ? "'" : "'s"}`); closeSheet(); board.home(); showOn = true;
   for (const x of [...R].sort((a, b) => tally[a.seat] - tally[b.seat])) for (const c of [...x.contracts].sort((a, b) => CONTRACTS[a.id].pts - CONTRACTS[b.id].pts)) steps.push({ seat: x.seat, c });
-  for (const x of R) if (x.spare) steps.splice(steps.findIndex((q) => q.seat === x.seat), 0, { seat: x.seat, spare: x.spare });
   const best = R.filter((x) => x.bonus), quick = steps.length > 14 ? 1250 : 1600;
   const card = (seat, title, line, pts) => { $('reveal').hidden = false; $('reveal').style.setProperty('--c', PLAYER[seat]); $('reveal').className = pts > 0 ? 'up' : pts < 0 ? 'down' : ''; $('reveal').innerHTML = `<i>${captain(v.players[seat].face ?? seat)}</i><p><small>${esc(title)}</small><b>${esc(line)}</b></p><strong>${pts > 0 ? '+' : pts < 0 ? '−' : ''}${Math.abs(pts)}</strong><button data-do="skip">Skip</button>`; };
   const add = (seat, n) => { tally = tally.map((t, i) => (i === seat ? t + n : t)); board.setScores(tally); plates(); };
   const next = () => {
     if (!showOn || v?.phase !== 'over') return;
     const s = steps.shift();
-    if (s?.spare) { board.spotlight(s.seat); board.mark(new Set(), new Set()); card(s.seat, `${own(s.seat)} unused leases`, `${plural(s.spare / LEASE_POINTS, 'lease')} never needed`, s.spare); add(s.seat, s.spare); sound('card'); showTimer = setTimeout(next, 900); return; }
-    if (s) { const k = CONTRACTS[s.c.id], pts = s.c.done ? k.pts : -k.pts; board.spotlight(s.seat); board.mark(new Set(), new Set(), [[k.a, k.b, s.c.done ? '#3fe0a6' : '#ff4d3d']]); card(s.seat, `${own(s.seat)} contract${s.c.done ? '' : ' was never connected'}`, `${name(k.a)} to ${name(k.b)}`, pts); add(s.seat, pts); sound(s.c.done ? 'live' : 'cut'); showTimer = setTimeout(next, quick); return; }
+    if (s) { const k = CONTRACTS[s.c.id], pts = s.c.done ? k.pts : -penalty(k.pts); board.spotlight(s.seat); board.mark(new Set(), new Set(), [[k.a, k.b, s.c.done ? '#3fe0a6' : '#ff4d3d']]); card(s.seat, `${own(s.seat)} contract${s.c.done ? '' : ' was never connected'}`, `${name(k.a)} to ${name(k.b)}`, pts); add(s.seat, pts); sound(s.c.done ? 'live' : 'cut'); showTimer = setTimeout(next, quick); return; }
     const b = best.shift(); if (b) { board.mark(new Set(), new Set()); board.spotlight(b.seat); card(b.seat, `${own(b.seat)} longest line`, `${b.longest} sections without a break`, b.bonus); add(b.seat, b.bonus); sound('guard'); showTimer = setTimeout(next, 2400); return; }
     endShow(); results(); sound('win');
   };
@@ -250,7 +248,7 @@ function marks() {
 
 const looksAfter = (id) => !!v.you && (v.owner[id] === v.you.seat || (v.players[v.you.seat].leases || []).includes(id)); // yours, or leased by you
 /* ---------- sheets ---------- */
-const ticket = (id, cls = '', attr = '', note = '') => { const k = CONTRACTS[id]; return `<button class="ticket has ${cls}" ${attr}>${mini(id)}<span>${name(k.a)} to ${name(k.b)}</span><small>${note}</small><b>${cls.includes('miss') ? '−' : ''}${k.pts}</b></button>`; };
+const ticket = (id, cls = '', attr = '', note = '') => { const k = CONTRACTS[id]; return `<button class="ticket has ${cls}" ${attr}>${mini(id)}<span>${name(k.a)} to ${name(k.b)}</span><small>${note}</small><b>${cls.includes('miss') ? `−${penalty(k.pts)}` : k.pts}</b></button>`; };
 function gap(id) { // cable still needed, by the shortest open way
   const k = CONTRACTS[id], y = v.you, dist = { [k.a]: 0 }, q = new Set([k.a]);
   while (q.size) { const c = [...q].sort((a, b) => dist[a] - dist[b])[0]; q.delete(c); for (const r of ROUTES) if (r.a === c || r.b === c) { const mine = v.owner[r.id] === y.seat; if (!mine && Game.closed(r, v.owner, y.seat, v.players.length)) continue; const o = r.a === c ? r.b : r.a, n = dist[c] + (mine ? 0 : r.len); if (n < (dist[o] ?? 1e9)) { dist[o] = n; q.add(o); } } }
@@ -261,7 +259,7 @@ const note = (id) => { const g = gap(id); return g === undefined ? 'No way throu
 const pickHue = (id) => ['#ff5a3c', '#ffd21f', '#ff7ad9'][v?.you?.offer?.indexOf(id) ?? -1];
 function offerSheet() {
   const min = v.phase === 'setup' ? 2 : 1, o = v.you.offer;
-  sheet('offer', `<h2>${v.phase === 'setup' ? 'Choose your contracts' : 'New contracts'}</h2><p>Keep at least ${min}. Connect both cities to earn the points, or lose them if you don't.</p>${o.map((id) => ticket(id, picks.has(id) ? 'sel' : '', `data-pick="${id}" aria-pressed="${picks.has(id)}" style="--pick:${pickHue(id)}"`, note(id))).join('')}<button class="go" data-do="keep" ${picks.size < Math.min(min, o.length) ? 'disabled' : ''}>${picks.size ? `Keep ${picks.size}` : 'Tap the ones to keep'}</button>`);
+  sheet('offer', `<h2>${v.phase === 'setup' ? 'Choose your contracts' : 'New contracts'}</h2><p>Keep at least ${min}. Connect both cities to earn the points, or lose half if you don't.</p>${o.map((id) => ticket(id, picks.has(id) ? 'sel' : '', `data-pick="${id}" aria-pressed="${picks.has(id)}" style="--pick:${pickHue(id)}"`, note(id))).join('')}<button class="go" data-do="keep" ${picks.size < Math.min(min, o.length) ? 'disabled' : ''}>${picks.size ? `Keep ${picks.size}` : 'Tap the ones to keep'}</button>`);
 }
 function mineSheet() {
   const l = v.you.contracts.slice().sort((a, b) => a.done - b.done);
@@ -288,7 +286,7 @@ function routeSheet(id) {
     }
     if (y && who !== y.seat && v.phase === 'play') {
       const mineToo = (me.leases || []).includes(id), left = LEASES - (me.leases || []).length, can = COLORS.filter((c) => (y.hand[c] || 0) >= LEASE);
-      body += mineToo ? '<p><b>You lease this cable.</b> It counts for your contracts, unless it gets cut. You can protect or mend it too.</p>' : !left ? '<p>You have used both your leases.</p>' : `<h3>Lease it</h3><p>Pay ${LEASE} matching cards and this cable counts for your contracts too, for the rest of the game. It doesn't use up your turn. You have ${plural(left, 'lease')} left, and each one you never use is worth ${LEASE_POINTS} points.</p>${!myTurn() || y.held ? '<p><b>You can do this on your turn.</b></p>' : can.length ? can.map((c) => `<button class="payment" data-care="lease" data-route="${id}" data-color="${c}">${Array(LEASE).fill(c).map((q) => `<i style="${tint(q)}">${art(q)}${sym(q)}</i>`).join('')}<span>Lease</span></button>`).join('') : `<p><b>You need ${LEASE} cards of one color.</b></p>`}`;
+      body += mineToo ? '<p><b>You lease this cable.</b> It counts for your contracts, unless it gets cut. You can protect or mend it too.</p>' : !left ? '<p>You have used both your leases.</p>' : `<h3>Lease it</h3><p>Pay ${LEASE} matching cards and this cable counts for your contracts too, for the rest of the game. It doesn't use up your turn. You have ${plural(left, 'lease')} left.</p>${!myTurn() || y.held ? '<p><b>You can do this on your turn.</b></p>' : can.length ? can.map((c) => `<button class="payment" data-care="lease" data-route="${id}" data-color="${c}">${Array(LEASE).fill(c).map((q) => `<i style="${tint(q)}">${art(q)}${sym(q)}</i>`).join('')}<span>Lease</span></button>`).join('') : `<p><b>You need ${LEASE} cards of one color.</b></p>`}`;
     }
   }
   else {
@@ -326,7 +324,7 @@ function routesSheet() {
 }
 function results() {
   const mine = v.you && v.results.find((r) => r.seat === v.you.seat), top = v.players[v.results[0].seat], tied = v.results.filter((r) => r.win);
-  sheet('results', `${X}<h2 style="padding-right:48px">${tied.length > 1 ? `${tied.map((r) => who(r.seat)).join(' and ')} share the win` : top.seat === v.you?.seat ? M.wrap ? 'You rule the seven seas' : 'You own the Atlantic' : `${esc(top.name)} wins`}</h2>${v.results.map((r) => `<div class="score" style="--c:${PLAYER[r.seat]}"><b>${r.seat === v.you?.seat ? 'You' : esc(v.players[r.seat].name)}</b><small>Cable ${r.routes}${r.race ? `, continents +${r.race}` : ''}, contracts +${r.won} −${r.lost}${r.spare ? `, unused leases +${r.spare}` : ''}${r.bonus ? `, longest line +${r.bonus}` : ''}</small><strong>${r.total}</strong></div>`).join('')}
+  sheet('results', `${X}<h2 style="padding-right:48px">${tied.length > 1 ? `${tied.map((r) => who(r.seat)).join(' and ')} share the win` : top.seat === v.you?.seat ? M.wrap ? 'You rule the seven seas' : 'You own the Atlantic' : `${esc(top.name)} wins`}</h2>${v.results.map((r) => `<div class="score" style="--c:${PLAYER[r.seat]}"><b>${r.seat === v.you?.seat ? 'You' : esc(v.players[r.seat].name)}</b><small>Cable ${r.routes}${r.race ? `, continents +${r.race}` : ''}, contracts +${r.won} −${r.lost}${r.bonus ? `, longest line +${r.bonus}` : ''}</small><strong>${r.total}</strong></div>`).join('')}
   ${mine ? `<h3>Your contracts</h3>${mine.contracts.map((c) => ticket(c.id, c.done ? 'done' : 'miss', `data-find="${c.id}"`, c.done ? 'Delivered' : 'Never connected')).join('')}` : ''}<div class="row"><button class="go" data-do="again">Play again</button><button class="alt" data-do="quit">Main menu</button></div>`, true);
 }
 const rules = () => `<ol><li><b>Goal:</b> the most points. You get them by laying cable and finishing contracts.</li>
@@ -336,8 +334,8 @@ const rules = () => `<ol><li><b>Goal:</b> the most points. You get them by layin
 <li><b>Lay a route:</b> pay one card per section, all in the route's color. Grey routes take any one color. Repair ships are wild and count as any color. Ships in your color then stand on the route, and yours have a bright edge.</li>
 <li><b>Route points:</b> ${ROUTE_POINTS.slice(1).join(', ')} for lengths 1 to 6.</li>
 <li><b>Side-by-side routes:</b> you can own only one of the pair. With 2 or 3 players, the other one closes.</li>
-<li><b>Contracts:</b> join the two cities with your own cable to earn the number shown. If you never do, you lose that number. They count at the end.</li>
-<li><b>Leases:</b> you have ${LEASES}. On your turn, pay ${LEASE} matching cards and one rival cable counts for your contracts too, until the end. It doesn't use up your turn, and it doesn't count for continents or the longest line. You can protect or mend a cable you lease. Each lease you never use is worth ${LEASE_POINTS} points.</li>
+<li><b>Contracts:</b> join the two cities with your own cable to earn the number shown. If you never do, you lose half that number. They count at the end.</li>
+<li><b>Leases:</b> you have ${LEASES}. On your turn, pay ${LEASE} matching cards and one rival cable counts for your contracts too, until the end. It doesn't use up your turn, and it doesn't count for continents or the longest line. You can protect or mend a cable you lease.</li>
 <li><b>Trade:</b> once a turn, swap ${TRADE} cards of one color for 1 of any other color. Tap a stack in your hand. It doesn't use up your turn.</li>
 <li><b>Take contracts:</b> draw 3 and keep at least 1. You can't give one back.</li>
 <li><b>The end:</b> on the World map everyone starts with ${cableFor('world', 4)} cable, or ${cableFor('world', 5)} with 5 players. On the Atlantic it's ${cableFor('atlantic', 4)}. When someone has 2 or less left, every player gets one more turn, including them.</li>

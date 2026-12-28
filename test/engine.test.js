@@ -142,7 +142,7 @@ test('a lease lets a rival cable count for contracts only', () => {
   assert.equal(g.act(me.id, { type: 'lease', route: r.id, color: 'G' }), null); assert.equal(me.hand.G, 4); assert.equal(g.current, me, 'leasing is free'); assert.match(g.act(me.id, { type: 'lease', route: r.id, color: 'G' }), /already/);
   assert.equal(g.linked(me.seat)[r.id], me.seat); assert.equal(g.live[r.id], other); assert.equal(g.linked(other)[r.id], other); assert.equal(g.lines[me.seat], 0);
   g.s.cut[r.id] = true; assert.equal(g.linked(me.seat)[r.id], -1); g.s.cut[r.id] = false;
-  const c = { ...C[0], a: r.a, b: r.b }, was = C[0]; C[0] = c; me.contracts = [0]; g.finish(); C[0] = was; const x = g.s.results.find((q) => q.seat === me.seat); assert.equal(x.won, c.pts); assert.equal(x.spare, 3); assert.equal(g.s.results.find((q) => q.seat === other).spare, 6);
+  const c = { ...C[0], a: r.a, b: r.b }, was = C[0]; C[0] = c; me.contracts = [0]; g.finish(); C[0] = was; const x = g.s.results.find((q) => q.seat === me.seat); assert.equal(x.won, c.pts);
 });
 test('cards drawn this turn can still save a cable, and no cable is attacked twice', () => {
   const g = begin(new Game([0, 1, 2].map((i) => ({ id: 'p' + i, name: 'P' })), 4, { map: 'world', trouble: true })), R = MAPS.world.ROUTES, me = g.current, r = R.find((q) => q.len === 6);

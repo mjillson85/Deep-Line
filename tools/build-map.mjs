@@ -5,7 +5,7 @@ import { feature, mesh } from 'topojson-client';
 const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * 180 / Math.PI, r3 = (n) => Math.round(n * 1000) / 1000;
 
 // Ports: id|name|lon|lat|label side|i = island, g = gate (a canal or strait: cables may leave from either side)
-const ATLANTIC = { id: 'atlantic', name: 'Atlantic', cables: 28, S: .086, LON0: -41, LAT0: 24, B: [-101, 19, -29, 67.5], seg: .52, relax: 500, compass: [.1, .9], ink: [['ship', -40, 55, 1], ['whale', -20, 6, .8]],
+const ATLANTIC = { id: 'atlantic', name: 'Atlantic', cables: 33, S: .086, LON0: -41, LAT0: 24, B: [-101, 19, -29, 67.5], seg: .52, relax: 500, compass: [.1, .9], ink: [['ship', -40, 55, 1], ['whale', -20, 6, .8]],
   ports: `nuk|Nuuk|-52|64.1|t
 rey|Reykjavik|-22.3|64.1|t
 brg|Bergen|4.9|60.4|r
