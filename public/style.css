@@ -15,7 +15,7 @@ button:focus-visible,input:focus-visible,#sheet:focus-visible{outline:3px solid 
 svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 
 #top{display:flex;gap:8px;padding:8px;background:var(--sea);z-index:2}
-#menu,#whole{width:44px;height:44px;border-radius:12px;background:var(--sea3);display:grid;place-items:center;flex:none}#menu svg,#whole svg{width:22px}
+#menu,#whole,#talk{width:44px;height:44px;border-radius:12px;background:var(--sea3);display:grid;place-items:center;flex:none}#menu svg,#whole svg,#talk svg{width:22px}
 #plates{display:flex;gap:6px;flex:1;overflow-x:auto;scrollbar-width:none}
 .plate{position:relative;flex:1 0 92px;max-width:240px;border-radius:12px;background:var(--sea2);border-bottom:4px solid var(--c);overflow:hidden}
 .plate .tag{display:block;width:100%;padding:4px 9px 5px;line-height:1.2;font-size:13px;text-align:left}
@@ -211,3 +211,11 @@ img.cap{width:100%;height:100%;object-fit:cover;object-position:50% 14%;display:
 @media(max-width:639px){#omen{top:4px;right:6px;gap:4px}#omen span{font-size:12.5px;padding:4px 8px}#reveal{gap:8px;padding:6px 8px}#reveal i{flex-basis:42px;height:42px}#reveal p b{font-size:16px}#reveal strong{font-size:26px}}
 @media(max-width:899px){#say.show~#omen{visibility:hidden}}
 #status button{margin-left:10px}
+
+/* chat */
+#talk{position:relative}body:not(.online) #talk{display:none}#talk b{display:none;position:absolute;right:-5px;top:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--buoy);color:#1b0905;font-size:13px;line-height:20px;text-align:center}#talk.new b{display:block}
+body.pano #tools,body.side #tools{grid-auto-flow:column}
+#quick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#quick button{min-height:44px;padding:4px 12px;font-size:14px}
+#chatForm{display:flex;gap:8px}#chatForm input{flex:1;min-width:0}#chatLog p{margin:0;overflow-wrap:anywhere}#chatLog b{border-left:4px solid var(--c,transparent);padding-left:6px}
+@media(min-width:900px){#chatLog{max-height:min(52vh,460px)}}
+body.pano.open #say.show~#omen{visibility:hidden}

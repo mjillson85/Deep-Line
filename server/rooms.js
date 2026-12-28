@@ -45,7 +45,7 @@ export class Room {
       this.members.delete(m.key); Object.assign(m, { key, bot: undefined, owner: undefined, socketId: socket.id, connected: true, media: { cam: false, mic: false } });
       this.members.set(key, m); this.hostKey ||= key; this.game.player(m.pid).bot = false; this.system(`${m.name} is back.`);
     } else {
-      m = { key, pid: randomBytes(6).toString('hex'), name: cleanName(name), face: Number.isInteger(face) && face >= 0 && face < 8 ? face : this.freeFace(), socketId: socket.id, connected: true, media: { cam: false, mic: false }, seated: !this.game && this.seated().length < MAX_PLAYERS };
+      m = { key, pid: randomBytes(6).toString('hex'), name: cleanName(name), face: Number.isInteger(face) && face >= 0 && face < 8 && !this.list().some((x) => x.face === face) ? face : this.freeFace(), socketId: socket.id, connected: true, media: { cam: false, mic: false }, seated: !this.game && this.seated().length < MAX_PLAYERS };
       this.members.set(key, m); this.hostKey ||= key;
       this.system(`${m.name} ${m.seated ? 'joined' : 'is watching'}.`);
     }
