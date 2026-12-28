@@ -8,7 +8,7 @@ const CASING = '#0a1a30';
 import { pictureURL } from './landmarks.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const TILT = .07, SLOT_Y = .15, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MARGIN = .44, TILT = .07, SLOT_Y = .15, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const smooth = (t) => t * t * (3 - 2 * t);
 
 // Routes come from the map as points over open water. Everything drawn on a route (slots, cable, ship, sparks) follows them.
@@ -24,6 +24,14 @@ function useMap(m) {
   });
 }
 // Flat strip along part of a route. parts: [[from, to], ...]
+// Where space n of the score track is, going round and round. side: 1 along the top and bottom, 0 up the left and right.
+function spot(n) {
+  const w = W + MARGIN, h = H + MARGIN, nx = Math.round(50 * w / (w + h)), ny = 50 - nx, x0 = BOUNDS.x0 - MARGIN / 2, z0 = BOUNDS.z0 - MARGIN / 2, i = ((n % 100) + 100) % 100;
+  if (i < ny) return { x: x0, z: z0 + h * (1 - i / ny), side: 0, corner: i === 0 };
+  if (i < ny + nx) return { x: x0 + w * (i - ny) / nx, z: z0, side: 1, corner: i === ny };
+  if (i < 2 * ny + nx) return { x: x0 + w, z: z0 + h * (i - ny - nx) / ny, side: 0, corner: i === ny + nx };
+  return { x: x0 + w * (1 - (i - 2 * ny - nx) / nx), z: z0 + h, side: 1, corner: i === 2 * ny + nx };
+}
 function strip(L, parts, half, y, step = 6) {
   const pos = [], uv = [], idx = [];
   for (const [t0, t1] of parts) for (let i = 0; i <= step; i++) { const u = i / step, t = t0 + (t1 - t0) * u, p = L.at(t), d = L.dir(t); for (const s of [-1, 1]) { pos.push(p.x - d.z * s * half, y, p.z + d.x * s * half); uv.push(u, s < 0 ? 1 : 0); } if (i < step) { const a = pos.length / 3 - 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
@@ -135,7 +143,7 @@ export class Board {
 
   // Put a map on the table. Everything from the last one is thrown away.
   load(id) {
-    if (this.mapId === id) return; this.mapId = id; useMap(mapOf(id));
+    if (this.mapId === id) return; this.mapId = id; useMap(mapOf(id)); this.racers = [];
     this.scene?.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); } });
     this.owner = ROUTES.map(() => -1); this.lines = {}; this.anims.clear(); this.ready = new Set(); this.places = null; this.trouble = null; this.aims = null; this.aimKey = ''; this.touched = false;
     this.clip = WRAP ? [new THREE.Plane(V(1, 0, 0), -BOUNDS.x0), new THREE.Plane(V(-1, 0, 0), BOUNDS.x1)] : null;
@@ -205,14 +213,19 @@ export class Board {
     const picture = (name, geo, x, y, z, o) => { const m = put(geo, paint(null, o), x, y, z); m.visible = false; new THREE.TextureLoader().load(new URL(`../img/${name}.webp`, import.meta.url).href, (t) => { if (this.scene !== S) return t.dispose(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; m.material.map = t; m.material.needsUpdate = true; m.visible = true; }); };
     const tw = Math.max(W * 1.6, H * 2.9); picture('table', flat(tw, tw * 9 / 16), CX, -.397, CZ); const cs = WRAP ? 1.15 : .95; picture('compass', flat(cs, cs), BOUNDS.x0 + W * COMPASS[0], .022, BOUNDS.z0 + H * COMPASS[1], { transparent: true, opacity: .92, depthWrite: false });
     const fall = tex(canvas(512, 256, (g) => { g.filter = 'blur(15px)'; g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(40, 34, 432, 188); })); put(flat((W + .7) * 512 / 432, (H + .7) * 256 / 188), paint(fall, { transparent: true, depthWrite: false }), CX + .2, -.39, CZ + .26);
-    const M = .25, rule = .045, solid = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: .6 });
+    const M = MARGIN, rule = .045, solid = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: .6 });
     put(new THREE.BoxGeometry(W + 2 * (M + rule), .3, H + 2 * (M + rule)), solid('#b88a3e'), CX, -.17, CZ);
-    const px = 90, w = Math.round((W + 2 * M) * px), h = Math.round((H + 2 * M) * px), margin = tex(canvas(w, h, (g) => {
-      const m = M * px; g.fillStyle = '#f1e6cc'; g.fillRect(0, 0, w, h); g.fillStyle = '#0e1b2e'; const a = m * .5, t = m * .26, step = px * .5;
-      for (let i = 0, x = m; x < w - m - 1; x += step, i++) if (i % 2) for (const y of [a - t / 2, h - a - t / 2]) g.fillRect(x, y, Math.min(step, w - m - x), t);
-      for (let i = 0, y = m; y < h - m - 1; y += step, i++) if (i % 2) for (const x of [a - t / 2, w - a - t / 2]) g.fillRect(x, y, t, Math.min(step, h - m - y));
-      g.strokeStyle = '#0e1b2e'; g.lineWidth = 2; g.strokeRect(a - t / 2, a - t / 2, w - 2 * a + t, h - 2 * a + t); g.lineWidth = 3; g.strokeRect(m - 2, m - 2, w - 2 * m + 4, h - 2 * m + 4);
-    })); put(flat(W + 2 * M, H + 2 * M), paint(margin), CX, -.012, CZ);
+    // The border is the score track: 100 spaces, clockwise from 0 in the bottom left corner.
+    const px = small ? 70 : 100, w = Math.round((W + 2 * M) * px), h = Math.round((H + 2 * M) * px), track = (g) => {
+      const m = M * px, X = (x) => (x - BOUNDS.x0 + M) * px, Z = (z) => (z - BOUNDS.z0 + M) * px; g.fillStyle = '#f1e6cc'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (let i = 0; i < 100; i++) {
+        const a = spot(i), b = spot(i + 1), q = spot(i - 1), side = a.side, cx = X(a.x), cy = Z(a.z), ten = i % 10 === 0, five = i % 5 === 0, len = (Math.hypot(b.x - a.x, b.z - a.z) + Math.hypot(a.x - q.x, a.z - q.z)) / 2 * px, bw = a.corner ? m : side ? len : m, bh = a.corner ? m : side ? m : len;
+        if (ten) { g.fillStyle = '#17324d'; g.fillRect(cx - bw / 2, cy - bh / 2, bw, bh); } else if (five) { g.fillStyle = '#dfcd9f'; g.fillRect(cx - bw / 2, cy - bh / 2, bw, bh); }
+        g.strokeStyle = 'rgba(23,50,77,.55)'; g.lineWidth = 1.5; g.strokeRect(cx - bw / 2, cy - bh / 2, bw, bh);
+        if (five) { g.fillStyle = ten ? '#fff3d2' : '#17324d'; g.font = `600 ${Math.round(m * (ten ? .56 : .48))}px Jost, sans-serif`; g.fillText(i, cx, cy + 1); } else { g.fillStyle = 'rgba(23,50,77,.5)'; g.beginPath(); g.arc(cx, cy, m * .07, 0, 7); g.fill(); }
+      }
+      g.strokeStyle = '#0e1b2e'; g.lineWidth = 3; g.strokeRect(m - 2, m - 2, w - 2 * m + 4, h - 2 * m + 4);
+    }, sheet = canvas(w, h, track), margin = tex(sheet); this.redrawTrack = () => { track(sheet.getContext('2d')); margin.needsUpdate = true; }; put(flat(W + 2 * M, H + 2 * M), paint(margin), CX, -.012, CZ);
   }
 
   label(c) {
@@ -231,7 +244,7 @@ export class Board {
       s.visible = !kept.some((k) => x < k.x + k.W - 3 && x + W - 3 > k.x && y < k.y + k.H * .6 && y + H * .6 > k.y); if (s.visible) kept.push({ x, y, W, H });
     }
   }
-  relabel() { if (!this.scene) return; this.paintPlaces(); for (const c of CITIES) { const o = this.city[c.id]; this.scene.remove(o.label); o.label.material.map.dispose(); o.label = this.label(c); } this.resize(); }
+  relabel() { if (!this.scene) return; this.redrawTrack?.(); this.paintPlaces(); for (const c of CITIES) { const o = this.city[c.id]; this.scene.remove(o.label); o.label.material.map.dispose(); o.label = this.label(c); } this.resize(); }
 
   // Every label tries eight spots around its city and takes the one that covers the least: other labels, cities, routes, pictures.
   placeLabels(unit) { // unit: board units per pixel when the whole map is in view
@@ -259,7 +272,7 @@ export class Board {
     // The board is fitted to the part of the table that panels don't cover.
     const { l = 0, r = 0, t: it = 0, b = 0 } = this.inset || {}, iw = Math.max(200, w - l - r), ih = Math.max(160, h - it - b); this.inner = { w: iw, h: ih, H: h };
     if (l || r || it || b) this.cam.setViewOffset(w, h, (r - l) / 2, (b - it) / 2, w, h); else this.cam.clearViewOffset();
-    const t = Math.tan(this.cam.fov * Math.PI / 360), tall = (H / 2 + .42) / (t * ih / h), across = (W / 2 + .36) / (t * iw / h); this.far = Math.max(tall, across) + .9; this.ctl.maxDistance = this.far;
+    const t = Math.tan(this.cam.fov * Math.PI / 360), tall = (H / 2 + MARGIN + .14) / (t * ih / h), across = (W / 2 + MARGIN + .1) / (t * iw / h); this.far = Math.max(tall, across) + .9; this.ctl.maxDistance = this.far;
     this.start = across > tall * 1.7 ? tall + .9 : this.far; // on a phone the world opens zoomed in, ready to slide
     this.labelPx = px; this.placeLabels(2 * t * this.far / h);
     if (!this.touched) this.home(true);
@@ -328,6 +341,27 @@ export class Board {
     const geo = cut ? fleetGeo('cut') : fleetGeo(line.seat, line.seat === this.me); line.g.traverse((o) => { if (o.geometry?.attributes.color) o.geometry = geo; }); if (line.face) line.face.visible = !cut && lit;
   }
   // Light up one company's network and turn the rest down. null puts everything back.
+  // Captains on the score track. They walk to a new score a space at a time and fan out when they share a space.
+  setScores(scores, now = false) {
+    if (!this.scene) return; const S = this.racers ||= [];
+    while (S.length > scores.length) { const o = S.pop(); this.scene.remove(o.g); }
+    scores.forEach((n, seat) => {
+      let o = S[seat]; const face = this.faces?.[seat] ?? seat;
+      if (!o || o.face !== face) { if (o) this.scene.remove(o.g); const g = new THREE.Group(), t = this.token(seat); t.scale.setScalar(MARGIN * 1.32); t.material.depthWrite = false; g.add(t); o = S[seat] = { g, face, at: o ? o.at : n, to: n, stamp: 0 }; this.scene.add(g); }
+      if (o.to !== n) { o.stamp = this.scoreTick = (this.scoreTick || 0) + 1; o.to = n; } if (now || calm) o.at = n;
+      const lap = Math.floor(n / 100); if (o.lap !== lap) { o.lap = lap; if (o.flag) { o.g.remove(o.flag); o.flag.material.map.dispose(); o.flag = null; } if (lap) { const text = lap > 0 ? `+${lap * 100}` : '−'; o.flag = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, depthWrite: false, transparent: true, toneMapped: false, map: tex(canvas(120, 52, (g) => { g.beginPath(); g.roundRect(2, 2, 116, 48, 16); g.fillStyle = lap > 0 ? '#0e1b2e' : '#c3212b'; g.fill(); g.font = '600 36px Jost, sans-serif'; g.fillStyle = '#fff3d2'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 60, 28); })) })); o.flag.scale.set(.42, .18, 1); o.flag.center.set(.5, -.6); o.flag.renderOrder = 9; o.g.add(o.flag); } }
+    });
+    this.walk(0);
+  }
+  walk(dt) {
+    const S = this.racers; if (!S?.length) return;
+    for (const o of S) if (o.at !== o.to) { const d = o.to - o.at, v = Math.max(7, Math.abs(d) * 1.6) * dt; o.at = Math.abs(d) <= v ? o.to : o.at + Math.sign(d) * v; }
+    const same = {}; for (const o of S) (same[Math.round(Math.max(0, o.at))] ||= []).push(o);
+    for (const k in same) same[k].sort((a, b) => a.stamp - b.stamp).forEach((o, i, all) => {
+      const at = Math.max(0, o.at), n = Math.floor(at), f = at - n, a = spot(n), b = spot(n + 1), gap = (n % 100 ? i - (all.length - 1) / 2 : i) * MARGIN * .5;
+      o.g.position.set(a.x + (b.x - a.x) * f + (a.side || a.corner ? gap : 0), .05, a.z + (b.z - a.z) * f + (a.side || a.corner ? 0 : gap)); for (const q of o.g.children) if (q !== o.flag) q.renderOrder = 7 + i * .1;
+    });
+  }
   spotlight(seat) {
     if ((this.lamp ?? null) === seat || !this.scene) return; this.lamp = seat; for (const m of this.slotMats) m.color.setScalar(seat === null ? 1 : .42);
     for (const k in afloat) afloat[k].color.setScalar(seat === null || parseInt(k) === seat ? 1 : .32); for (const id in this.lines) this.dim(this.lines[id], this.lines[id].cutNow);
@@ -380,7 +414,7 @@ export class Board {
   }
 
   frame(dt) {
-    this.time += dt; const T = this.time;
+    this.time += dt; const T = this.time; this.walk(dt);
     for (const a of this.anims) { a.t += dt / a.sec; a.step(Math.min(1, a.t)); if (a.t >= 1) { this.anims.delete(a); a.done?.(); } }
     if (this.fly) { const f = this.fly; f.t = Math.min(1, f.t + dt / .7); const k = smooth(f.t); this.cam.position.lerpVectors(f.p0, f.p1, k); this.ctl.target.lerpVectors(f.t0, f.t1, k); if (f.t >= 1) this.fly = null; }
     // Zoomed right out the board sits square in the middle; the closer you are, the further you can slide.

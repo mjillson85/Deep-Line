@@ -43,7 +43,7 @@ rio|Rio de Janeiro|-43.1|-23.2|l`,
   places: [['North America', -89, 38, .95], ['South America', -54, -11.5, .95], ['Africa', 1.5, 21, .85], ['Europe', 12, 52, .7], ['Greenland', -43, 65.8, .55], ['Atlantic Ocean', -43, 24.5, 1.1]] };
 
 // The Americas sit in the middle so neither ocean is cut in half. The edges join up: cables run off one side and back on the other.
-const WORLD = { id: 'world', name: 'World', cables: 32, S: .064, LON0: -112, LAT0: 10, B: [-292, 68, -58.5, 69], wrap: true, seg: .6, relax: 26, clear: .085, geo: true, compass: [.46, .88], ink: [['whale', 92, -36, 1.1], ['ship', -98, -46, .85], ['whale', -165, 45, .8]],
+const WORLD = { id: 'world', name: 'World', cables: 45, S: .064, LON0: -112, LAT0: 10, B: [-292, 68, -58.5, 69], wrap: true, seg: .6, relax: 26, clear: .085, geo: true, compass: [.46, .88], ink: [['whale', 92, -36, 1.1], ['ship', -98, -46, .85], ['whale', -165, 45, .8]],
   ports: `bom|Mumbai|72.6|18.8|t
 cmb|Colombo|79.7|6.4|b
 jkt|Jakarta|106.6|-6.7|b|g

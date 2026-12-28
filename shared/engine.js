@@ -1,5 +1,6 @@
 // Deep Line rules engine. Pure data in, pure data out: the server and the browser run this same file.
 import { MAPS, mapOf } from './maps.js';
+import { RACE, RACE_POINTS, reach } from './continents.js';
 
 export const COLORS = ['R', 'O', 'Y', 'G', 'B', 'V', 'K', 'W'];
 export const SHIP = '*';                       // the repair ship card stands in for any colour
@@ -11,22 +12,24 @@ export const MIN_PLAYERS = 2, MAX_PLAYERS = 5;
 export const GUARD = 2;                        // matching cards to protect a cable, if you have no repair ship
 export const MEND = 3;                         // matching cards to mend a cut cable, if you have no repair ship
 export const TROUBLE = ['shark', 'storm', 'anchor'];
-const GAP = [0, 0, 4, 3, 3, 3];                 // rounds between warnings, by number of players
+export const GAP = 3;                          // rounds from one piece of trouble to the next
 export const QUIET_ROUNDS = 8;                        // no trouble until everyone has had this many turns
 const SIZE = { atlantic: [12, 12], world: [16, 16] }; // cards of each color, repair ships
 const MARKET = 5, HAND = 6;
 export const DRAW = 3;                         // cards taken on a drawing turn, unless the room picks 2
 
+export const cableFor = (map, players) => MAPS[map].cables - (map === 'world' && players === 5 ? 5 : 0); // five companies on one map: a little less each, so it ends on time
+
 export class Game {
   // players: [{ id, name, bot }]; seed makes a game repeatable for tests.
   // opts.map: 'world' or 'atlantic'. opts.trouble: sharks, storms and anchors that cut cables.
   constructor(players, seed = Math.floor(Math.random() * 2 ** 31), { map = 'atlantic', trouble = false, draw = DRAW } = {}) {
-    if (!MAPS[map]) throw new Error('No such map'); const { ROUTES, CONTRACTS, cables: CABLES } = MAPS[map], [PER_COLOR, SHIPS] = SIZE[map];
+    if (!MAPS[map]) throw new Error('No such map'); const { ROUTES, CONTRACTS } = MAPS[map], [PER_COLOR, SHIPS] = SIZE[map];
     if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) throw new Error('2 to 5 players');
     const s = this.s = {
       map, draw: draw === 2 ? 2 : 3, troubleOn: !!trouble, trouble: null, aim: null, lastHit: -1, cut: ROUTES.map(() => false), rng: seed >>> 0, phase: 'setup', turn: 0, drawn: 0, turnsLeft: null, finalBy: null, seq: 0, turnNo: 1,
-      players: players.map((p, i) => ({ id: p.id, name: p.name, bot: !!p.bot, face: p.face ?? i, seat: i, score: 0, cables: CABLES, hand: {}, contracts: [], offer: null })),
-      owner: ROUTES.map(() => -1), deck: [], discard: [], market: [], contracts: CONTRACTS.map((c) => c.id), events: [], results: null,
+      players: players.map((p, i) => ({ id: p.id, name: p.name, bot: !!p.bot, face: p.face ?? i, seat: i, score: 0, cables: cableFor(map, players.length), hand: {}, contracts: [], offer: null })),
+      owner: ROUTES.map(() => -1), deck: [], discard: [], market: [], contracts: CONTRACTS.map((c) => c.id), events: [], results: null, race: [],
     };
     for (const c of COLORS) for (let i = 0; i < PER_COLOR; i++) s.deck.push(c);
     for (let i = 0; i < SHIPS; i++) s.deck.push(SHIP);
@@ -131,7 +134,7 @@ export class Game {
       const cost = a.color === SHIP ? 1 : fix ? MEND : GUARD; if (!COLORS.includes(a.color) && a.color !== SHIP) return 'Choose a card to pay with';
       if ((p.hand[a.color] || 0) < cost) return 'You do not have the cards for that';
       p.hand[a.color] -= cost; for (let i = 0; i < cost; i++) s.discard.push(a.color);
-      if (fix) s.cut[id2] = false; this.log(fix ? 'repair' : 'defend', { p: p.seat, route: id2, kind: s.trouble?.kind });
+      if (fix) s.cut[id2] = false; this.log(fix ? 'repair' : 'defend', { p: p.seat, route: id2, kind: s.trouble?.kind }); if (fix) this.checkRace(p);
       if (!fix) s.trouble = null; if (s.market.length < MARKET) this.fillMarket(); return null;
     }
     if (a.type === 'aim') { // free, like protecting: the company in last place picks the cable the trouble goes after
@@ -151,7 +154,7 @@ export class Game {
       if (pay.ships) { p.hand[SHIP] -= pay.ships; for (let i = 0; i < pay.ships; i++) s.discard.push(SHIP); }
       s.owner[r.id] = p.seat; p.cables -= r.len; p.score += ROUTE_POINTS[r.len];
       if (s.market.length < MARKET) this.fillMarket();
-      this.log('claim', { p: p.seat, route: r.id });
+      this.log('claim', { p: p.seat, route: r.id }); this.checkRace(p);
       this.endTurn(); return null;
     }
     if (a.type === 'offer') {
@@ -181,7 +184,7 @@ export class Game {
     if (s.trouble || s.aim || s.turnsLeft !== null || s.turnNo <= QUIET_ROUNDS * n || s.turnNo < (s.calm || 0) || (s.turnNo - 1) % n) return;
     const low = Math.min(...s.players.map((p) => p.score)), behind = s.players.filter((p) => p.score === low && this.targets(p.seat).length); if (!behind.length) return;
     behind.sort((a, b) => (b.seat - s.turn + n) % n - (a.seat - s.turn + n) % n); // a new round is starting, so s.turn is whoever plays first
-    s.aim = { seat: behind[0].seat }; s.calm = s.turnNo + n * GAP[n]; this.log('aiming', { p: s.aim.seat });
+    s.aim = { seat: behind[0].seat }; s.calm = s.turnNo + n * GAP; this.log('aiming', { p: s.aim.seat });
   }
   // Cables this company may send trouble after: any working cable of a rival, but with 3 or more players not the company hit last time.
   targets(seat) {
@@ -193,6 +196,14 @@ export class Game {
     s.aim = null; s.lastHit = s.owner[route]; s.trouble = { route, kind, due: s.turnNo + s.players.length, by }; this.log('trouble', { p: s.owner[route], route, kind, by });
   }
 
+  // First and second to join enough continents in one working network are paid on the spot, and keep it.
+  checkRace(p) {
+    const s = this.s, race = s.race ||= []; if (race.length >= RACE_POINTS.length || race.includes(p.seat) || reach(this.live, p.seat, s.map, this.map.ROUTES).names.size < RACE[s.map]) return;
+    const pts = RACE_POINTS[race.length]; race.push(p.seat); p.score += pts; this.log('race', { p: p.seat, pts });
+  }
+  // Rounds until the next piece of trouble can be sent, or null when none is coming.
+  get storm() { const s = this.s, n = s.players.length; if (!s.troubleOn || s.phase !== 'play' || s.turnsLeft !== null || s.trouble || s.aim) return null; return Math.max(1, Math.ceil((Math.max(QUIET_ROUNDS * n + 1, s.calm || 0) - s.turnNo) / n)); }
+
   finish() {
     const s = this.s, { ROUTES, CONTRACTS } = this.map, live = this.live; s.phase = 'over'; s.trouble = null; s.aim = null;
     const longest = s.players.map((p) => longestLine(live, p.seat, ROUTES)); const best = Math.max(...longest);
@@ -201,7 +212,8 @@ export class Game {
       const won = contracts.filter((c) => c.done).reduce((t, c) => t + CONTRACTS[c.id].pts, 0);
       const lost = contracts.filter((c) => !c.done).reduce((t, c) => t + CONTRACTS[c.id].pts, 0);
       const bonus = best > 0 && longest[p.seat] === best ? LONGEST_BONUS : 0;
-      return { seat: p.seat, routes: p.score, won, lost, longest: longest[p.seat], bonus, total: p.score + won - lost + bonus, contracts };
+      const race = RACE_POINTS[(s.race || []).indexOf(p.seat)] || 0;
+      return { seat: p.seat, routes: p.score - race, race, won, lost, longest: longest[p.seat], bonus, total: p.score + won - lost + bonus, contracts };
     }).sort((a, b) => b.total - a.total || b.contracts.filter((c) => c.done).length - a.contracts.filter((c) => c.done).length || b.longest - a.longest);
     for (const r of s.results) r.win = r.total === s.results[0].total; // equal totals share the win
     for (const r of s.results) s.players[r.seat].score = r.total;
@@ -210,6 +222,7 @@ export class Game {
 
   // Everyone's longest unbroken line, worked out once per change.
   get lines() { if (this.lineSeq !== this.s.seq) { this.lineSeq = this.s.seq; const live = this.live; this.lineLen = this.s.players.map((p) => longestLine(live, p.seat, this.map.ROUTES)); } return this.lineLen; }
+  get lands() { if (this.landSeq !== this.s.seq) { this.landSeq = this.s.seq; const live = this.live; this.landList = this.s.players.map((p) => [...reach(live, p.seat, this.s.map, this.map.ROUTES).names]); } return this.landList; }
   // What one player is allowed to see. Other hands and contracts are only ever counts.
   view(id) {
     const s = this.s, me = this.player(id), { ROUTES, CONTRACTS } = this.map, live = this.live;
@@ -217,8 +230,8 @@ export class Game {
       map: s.map, draw: s.draw || 2, troubleOn: s.troubleOn, trouble: s.trouble, aim: s.aim || null, cut: s.cut.slice(),
       phase: s.phase, turn: s.turn, turnNo: s.turnNo, drawn: s.drawn, turnsLeft: s.turnsLeft, finalBy: s.finalBy,
       owner: s.owner.slice(), market: s.market.slice(), deck: s.deck.length + s.discard.length, contractsLeft: s.contracts.length,
-      players: s.players.map((p) => ({ id: p.id, name: p.name, bot: p.bot, face: p.face, seat: p.seat, score: p.score, cables: p.cables, line: this.lines[p.seat], cards: Object.values(p.hand).reduce((a, b) => a + b, 0), contracts: p.contracts.length, choosing: !!p.offer })),
-      events: s.events.slice(-30), results: s.results,
+      players: s.players.map((p) => ({ id: p.id, name: p.name, bot: p.bot, face: p.face, seat: p.seat, score: p.score, cables: p.cables, line: this.lines[p.seat], lands: this.lands[p.seat], cards: Object.values(p.hand).reduce((a, b) => a + b, 0), contracts: p.contracts.length, choosing: !!p.offer })),
+      events: s.events.slice(-30), results: s.results, race: (s.race || []).slice(), storm: this.storm,
       you: me ? { seat: me.seat, hand: { ...me.hand }, offer: me.offer && me.offer.slice(), contracts: me.contracts.map((c) => ({ id: c, done: connected(live, me.seat, CONTRACTS[c].a, CONTRACTS[c].b, ROUTES) })), mustPass: s.phase === 'play' && me === this.current && !me.offer && !s.drawn && this.mustPass(), targets: s.aim?.seat === me.seat ? this.targets(me.seat) : null } : null,
     };
   }

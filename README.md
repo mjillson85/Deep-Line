@@ -29,7 +29,7 @@ To play with friends elsewhere, deploy it (render.yaml and Dockerfile are includ
 
 ## Two maps
 
-World is the main game, made for PCs: 47 ports, 32 cable each, and lines that run off one edge and back on the other. Atlantic is the quick one, and the default on phones: 32 ports, 28 cable each. In an online room the host picks the map, and whether there is trouble at sea.
+World is the main game, made for PCs: 47 ports, 45 cable each (40 with five players), and lines that run off one edge and back on the other. Atlantic is the quick one, and the default on phones: 32 ports, 28 cable each. In an online room the host picks the map, and whether there is trouble at sea.
 
 Trouble: one shark, storm or anchor at a time goes after a cable that is already laid. Whoever is in last place on the score track chooses which rival's cable it goes after (with 3 or more players, not the company hit last time; a shared last place goes to whoever of them plays later; if they don't choose by the end of their turn the sea picks at random). It is announced a full round before it strikes. Protecting costs 1 repair ship or 2 matching cards; mending costs 1 repair ship or 3 matching cards. Neither uses up a turn.
 

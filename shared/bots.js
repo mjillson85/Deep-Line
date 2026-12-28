@@ -1,5 +1,6 @@
 // Computer companies. They only get the same view a human player gets.
 import { mapOf } from './maps.js';
+import { RACE, RACE_POINTS, CONTINENT, reach } from './continents.js';
 import { Game, COLORS, SHIP, ROUTE_POINTS, GUARD, MEND, LONGEST_BONUS, connected, linePath, longestLine } from './engine.js';
 
 export const BOT_NAMES = ['Halcyon Telegraph', 'Blue Marlin Cable', 'Nimbus Wire Co.', 'Fathom & Daughters', 'Pelican Union', 'Longshore Signal'];
@@ -53,6 +54,16 @@ export function decide(v, level = 'medium', rnd = Math.random) {
   for (const c of you.contracts.filter((x) => !x.done).sort((a, b) => CONTRACTS[b.id].pts - CONTRACTS[a.id].pts)) {
     const p = plan(v, CONTRACTS[c.id].a, CONTRACTS[c.id].b, want, level === 'hard');
     if (p && lens(new Set([...want, ...p]), ROUTES) <= me.cables) { p.forEach((r) => want.add(r)); open++; }
+  }
+  // The race to link continents: once within reach, plan the cheapest cable to the next one, if a prize is left and there is cable to spare.
+  if (level !== 'easy' && (v.race || []).length < RACE_POINTS.length && !v.race.includes(you.seat)) {
+    const mine = v.owner.map((o, i) => (o === you.seat || want.has(i) ? you.seat : -1)), net = reach(mine, you.seat, v.map, ROUTES), goal = RACE[v.map], of = CONTINENT[v.map];
+    if (net.names.size && net.names.size < goal && goal - net.names.size <= (level === 'hard' ? 2 : 1)) for (let left = goal - net.names.size; left > 0; left--) {
+      let best = null;
+      const [a] = net.cities; for (const b in of) if (!net.names.has(of[b])) { const p = plan(v, a, b, want, level === 'hard'); if (p) { const n = lens(p.filter((id) => !want.has(id)), ROUTES); if (!best || n < best.n) best = { n, p, b }; } }
+      if (!best || lens(new Set([...want, ...best.p]), ROUTES) > me.cables - (left - 1) * 3) break;
+      best.p.forEach((r) => want.add(r)); net.names.add(of[best.b]); open++;
+    }
   }
   // In last place with trouble to send: go for the leader, and for the cable whose loss shortens their longest line the most.
   // Easy bots leave it to the sea.

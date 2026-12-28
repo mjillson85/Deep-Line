@@ -118,3 +118,16 @@ test('hundreds of bot games finish, legally, with no cards lost', () => {
     }
   }
 });
+
+test('first and second company to link enough continents are paid once each', async () => {
+  const { RACE, CONTINENT, reach } = await import('../shared/continents.js');
+  for (const map of ['world', 'atlantic']) {
+    const { CITIES, ROUTES: R } = MAPS[map]; for (const c of CITIES) assert.ok(CONTINENT[map][c.id], c.name);
+    const g = new Game([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }], 5, { map }); const [a, b, c] = g.s.players;
+    g.s.owner = R.map(() => a.seat); g.checkRace(a); g.checkRace(a); assert.equal(a.score, 10);
+    g.s.cut = R.map(() => true); g.s.owner = R.map(() => b.seat); g.checkRace(b); assert.equal(b.score, 0); // cut cable links nothing
+    g.s.cut = R.map(() => false); g.checkRace(b); assert.equal(b.score, 5); g.s.owner = R.map(() => c.seat); g.checkRace(c); assert.equal(c.score, 0);
+    assert.ok(reach(g.s.owner, c.seat, map, R).names.size >= RACE[map]);
+    g.s.owner = R.map(() => -1); g.finish(); const ra = g.s.results.find((r) => r.seat === a.seat); assert.equal(ra.race, 10); assert.equal(ra.routes, 0);
+  }
+});
