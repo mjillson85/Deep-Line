@@ -41,7 +41,7 @@ export class Room {
     if (m) { // reconnect
       if (m.socketId && m.socketId !== socket.id) this.io.sockets.sockets.get(m.socketId)?.disconnect(true);
       m.socketId = socket.id; m.connected = true;
-    } else if (this.game && this.game.s.phase !== 'over' && (m = this.list().find((x) => x.bot && x.owner === key))) { // back after leaving: take the company over from the bot
+    } else if (this.game && (m = this.list().find((x) => x.bot && x.owner === key))) { // back after leaving: take the company over from the bot
       this.members.delete(m.key); Object.assign(m, { key, bot: undefined, owner: undefined, socketId: socket.id, connected: true, media: { cam: false, mic: false } });
       this.members.set(key, m); this.hostKey ||= key; this.game.player(m.pid).bot = false; this.system(`${m.name} is back.`);
     } else {
@@ -71,6 +71,7 @@ export class Room {
   kick(m, pid) {
     if (m.key !== this.hostKey) return 'Only the host can do that';
     const t = this.byPid(pid); if (!t || t === m) return 'No such player';
+    if (t.bot && this.game && this.game.s.phase !== 'over') return 'Bots stay until the game is over';
     if (t.socketId) { this.io.to(t.socketId).emit('kicked'); this.io.sockets.sockets.get(t.socketId)?.leave(this.code); }
     this.leave(t, true); return null;
   }
@@ -78,6 +79,7 @@ export class Room {
     if (m.key !== this.hostKey) return 'Only the host can start';
     if (this.game && this.game.s.phase !== 'over') return 'Already playing';
     for (const x of this.list()) if (!x.connected) this.members.delete(x.key);
+    for (const x of this.list()) x.owner = undefined; // stand-ins still here are ordinary bots from now on
     for (const x of this.list()) if (!x.seated && this.seated().length < MAX_PLAYERS) x.seated = true;
     const who = this.seated();
     if (who.length < MIN_PLAYERS) return 'You need at least 2 companies. Invite a friend or add a bot.';
@@ -121,9 +123,13 @@ export class Room {
     if (ms === CLOCK.turn) { const now = `${g.s.phase}:${g.s.turnNo}`; if (this.clockTurn !== now) { this.clockTurn = now; this.clockEnd = Date.now() + ms; } this.deadline = this.clockEnd; }
     this.timer = setTimeout(() => {
       const m = this.byPid(p.id);
-      const err = g.act(p.id, decide(g.view(p.id), m?.bot || 'medium'));
-      if (err) console.error('bot move refused:', err);
-      if (!m?.bot && m?.connected) this.system(`${p.name} ran out of time, so the first mate moved for them.`);
+      let err; try { err = g.act(p.id, decide(g.view(p.id), m?.bot || 'medium')); } catch (e) { err = e; }
+      if (err) { // never let one bad bot move stall or crash a room: make the plainest legal move instead
+        console.error('bot move refused:', err); const offer = g.view(p.id).you?.offer;
+        const plain = offer ? [{ type: 'keep', ids: offer }] : [{ type: 'draw', slot: 'deck' }, ...g.s.market.map((_, slot) => ({ type: 'draw', slot })), { type: 'pass' }];
+        if (!plain.some((a) => !g.act(p.id, a))) { this.timer = setTimeout(() => this.push(), 5000); return; }
+      }
+      if (!m?.bot && m?.connected && this.late !== this.clockTurn) this.late = this.clockTurn, this.system(`${p.name} ran out of time, so the first mate moved for them.`);
       this.push();
     }, ms === CLOCK.turn ? Math.max(0, this.deadline - Date.now()) : ms);
   }
