@@ -3,7 +3,7 @@ import { Game, TUNE } from '../shared/engine.js';
 import { decide } from '../shared/bots.js';
 const [N = 60, only = 'world', off = ''] = process.argv.slice(2); for (const k of off.split(',').filter(Boolean)) TUNE[k] = false;
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), f = (a, d = 1) => mean(a).toFixed(d);
-for (const n of [2, 3, 4, 5]) {
+for (const n of (process.env.N || "2,3,4,5").split(",").map(Number)) {
   const o = { rounds: [], score: [], margin: [], tight: [], done: [], missed: [], sent: [], cuts: [], race: [], when: [], lease: [], flush: [], hoard: [], blind: [] }; let bad = 0;
   for (let k = 0; k < +N; k++) {
     const g = new Game(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'p', bot: true })), k + 500, { map: only, trouble: true }), c = {}; let seq = 0, guard = 0, rs = k * 31 + 7, top = 0, when = null; const rnd = () => (rs = rs * 16807 % 2147483647) / 2147483647;

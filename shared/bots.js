@@ -7,11 +7,13 @@ export const BOT_NAMES = ['Halcyon Telegraph', 'Blue Marlin Cable', 'Nimbus Wire
 
 // Cheapest way to join two cities: own cable is free, taken routes are walls.
 // Hard bots also count what a path earns and how many turns it takes, not just its length.
+const EAGER = .06, LIMIT = 20; // LIMIT: at this many cards a bot always lays something if it can
 export const SMART = { turn: 1.2, worth: .3, keep: 1.1 };
 // lease: also allow this many rival cables along the way, at a price, for contracts only.
 function plan(v, a, b, extra = new Set(), hard = false, lease = 0) {
   const { ROUTES } = mapOf(v.map);
   const dist = { [a]: 0 }, prev = {}, done = new Set(), n = v.players.length, seat = v.you.seat;
+  const eager = Math.min(.8, Math.max(0, v.players[seat].cards - 10) * EAGER); // the fuller the hand, the more a route it can already pay for is worth
   for (;;) {
     let c = null; for (const k in dist) if (!done.has(k) && (c === null || dist[k] < dist[c])) c = k;
     if (c === null) return null;
@@ -24,7 +26,7 @@ function plan(v, a, b, extra = new Set(), hard = false, lease = 0) {
       if (lease && mineToo) { const o = r.a === c ? r.b : r.a; if (!(o in dist) || dist[c] < dist[o]) { dist[o] = dist[c]; prev[o] = [c, r.id]; } continue; }
       if (!mine && !rent && Game.closed(r, v.owner, seat, n)) continue;
       const have = r.color === '*' ? 0 : Math.min(r.len, v.you.hand[r.color] || 0);
-      const cost = rent ? 5.5 : mine ? (v.cut[r.id] ? .8 : 0) : extra.has(r.id) ? 0 : Math.max(.1, hard ? r.len + SMART.turn - ROUTE_POINTS[r.len] * SMART.worth - have * .2 : r.len + .35 - have * .12), o = r.a === c ? r.b : r.a;
+      const cost = rent ? 5.5 : mine ? (v.cut[r.id] ? .8 : 0) : extra.has(r.id) ? 0 : Math.max(.1, hard ? r.len + SMART.turn - ROUTE_POINTS[r.len] * SMART.worth - have * (.2 + eager) : r.len + .35 - have * (.12 + eager)), o = r.a === c ? r.b : r.a;
       if (!(o in dist) || dist[c] + cost < dist[o] - 1e-9) { dist[o] = dist[c] + cost; prev[o] = [c, r.id]; }
     }
   }
@@ -102,7 +104,7 @@ export function decide(v, level = 'medium', rnd = Math.random) {
     const pick = can[0], sloppy = level === 'easy' && rnd() < .35;
     if (pick && !sloppy) return pay(pick, you.hand, want, ROUTES);
     const cards = me.cards, last = v.turnsLeft !== null;
-    if (cards >= 15 && !pick) { const room = me.cables - lens(want, ROUTES), lay = ROUTES.filter((r) => r.len <= room && free(r) && Game.payments(r, you.hand).length).sort((a, b) => ROUTE_POINTS[b.len] - ROUTE_POINTS[a.len])[0]; if (lay) return pay(lay, you.hand, want, ROUTES); } // never sit on a mountain of cards
+    if (cards >= 15 && !pick) { const room = me.cables - lens(want, ROUTES), lay = ROUTES.filter((r) => (r.len <= room || cards >= LIMIT) && free(r) && Game.payments(r, you.hand).length).sort((a, b) => ROUTE_POINTS[b.len] - ROUTE_POINTS[a.len])[0]; if (lay) return pay(lay, you.hand, want, ROUTES); } // never sit on a mountain of cards
     if (!open || last) {
       const any = ROUTES.filter((r) => free(r) && Game.payments(r, you.hand).length).sort((a, b) => ROUTE_POINTS[b.len] - ROUTE_POINTS[a.len]);
       const leader = Math.min(...v.players.map((p) => p.cables));
