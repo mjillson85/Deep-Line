@@ -92,7 +92,7 @@ const glowTex = () => tex(canvas(64, 64, (g) => { const r = g.createRadialGradie
 // Empty routes: bold sections of the card's color on one dark line. Not payable yet = same hue, a little deeper.
 const ROUTE_INK = { R: '#ff3b30', O: '#ff9500', Y: '#ffd60a', G: '#34d058', B: '#3da5ff', V: '#b36bff', K: '#3a4356', W: '#ffffff', '*': '#a9b4c4' };
 function slotTexture(c, bright) {
-  const ink = new THREE.Color(ROUTE_INK[c]), dark = '#0a1a2b'; if (!bright) ink.lerp(new THREE.Color(dark), c === 'K' ? 0 : .1); const hex = '#' + ink.getHexString();
+  const ink = new THREE.Color(ROUTE_INK[c]), dark = '#0a1a2b'; if (!bright) { const q = {}; ink.getHSL(q); ink.setHSL(q.h, q.s * ({ '*': 1, K: 1, O: 1, Y: .88, R: .86 }[c] || .74), q.l * ({ K: 1, W: .8, O: .98, Y: .94 }[c] || .88)).lerp(new THREE.Color(dark), c === 'K' ? 0 : c === 'O' ? .06 : .13); } const hex = '#' + ink.getHexString();
   return tex(canvas(192, 72, (g) => {
     g.beginPath(); g.roundRect(3, 5, 186, 62, 9); g.fillStyle = hex; g.fill(); g.save(); g.clip();
     const q = g.createLinearGradient(0, 5, 0, 67); q.addColorStop(0, 'rgba(255,255,255,.42)'); q.addColorStop(.16, 'rgba(255,255,255,.12)'); q.addColorStop(.5, 'rgba(255,255,255,0)'); q.addColorStop(.84, 'rgba(0,0,0,.1)'); q.addColorStop(1, 'rgba(0,0,0,.34)'); g.fillStyle = q; g.fillRect(0, 0, 192, 72); g.restore();
@@ -105,6 +105,16 @@ const plain = (hex) => tex(canvas(4, 4, (g) => { g.fillStyle = hex; g.fillRect(0
 // One cable ship stands on every section you own, the way a train car would. Shades are baked in, so the owner's color stays pure.
 const fleets = {}, afloat = {};
 const shade = {};
+// Light runs along every working cable: short bright bursts, evenly spaced whatever the length. A cut cable goes dark.
+const flow = { value: 0 };
+function cableMat(hex, long) {
+  const m = new THREE.MeshBasicMaterial({ color: hex, toneMapped: false }); m.userData.live = { value: 1 };
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uFlow = flow; s.uniforms.uLive = m.userData.live; s.uniforms.uLong = { value: long }; s.vertexShader = 'varying vec2 vC; varying float vTop;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvC = uv; vTop = normal.y;');
+    s.fragmentShader = 'uniform float uFlow, uLive, uLong; varying vec2 vC; varying float vTop;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { float k = fract(vC.x * uLong / 2.1 - uFlow), burst = pow(k, 5.) * smoothstep(1., .94, k), shine = smoothstep(.75, 1., vTop) * .38; diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(1.), shine * uLive), vec3(1.), burst * uLive); }`);
+  }; m.customProgramCacheKey = () => "cable"; m.defines = { USE_UV: "" }; return m;
+}
 function fleetGeo(seat, mine) {
   const key = seat + (mine ? 'm' : ''); if (fleets[key]) return fleets[key];
   const hex = seat === 'cut' ? '#6a747d' : PLAYER[seat], pale = seat === 4, pos = [], col = [], c = new THREE.Color(), white = new THREE.Color('#fff'), mix = (h, k) => '#' + new THREE.Color(h).multiplyScalar(k).getHexString(), lite = (h, k) => '#' + new THREE.Color(h).lerp(white, k).getHexString();
@@ -360,8 +370,8 @@ export class Board {
   lay(r, seat, animate) {
     const L = LINES[r.id], hex = PLAYER[seat], g = new THREE.Group(), y = .19;
     const path = new THREE.CatmullRomCurve3(Array.from({ length: 41 }, (_, i) => L.at(i / 40).setY(y))), N = 80;
-    const flat = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }), tube = new THREE.Mesh(new THREE.TubeGeometry(path, N, .046, 6), flat('#' + new THREE.Color(hex).multiplyScalar(.8).getHexString()));
-    const rg = strip(L, [[0, 1]], r.twin === null ? .125 : .1, y - .03, N), idx = rg.index.array, glow = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: new THREE.Color(CASING).lerp(new THREE.Color(hex), .34), side: THREE.DoubleSide, toneMapped: false }));
+    const flat = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }), tube = new THREE.Mesh(new THREE.TubeGeometry(path, N, .042, 10), cableMat(hex, L.L));
+    const rg = strip(L, [[0, 1]], r.twin === null ? .125 : .1, y - .03, N), idx = rg.index.array, glow = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: new THREE.Color(CASING).lerp(new THREE.Color(hex), .1), side: THREE.DoubleSide, toneMapped: false }));
     // where two routes run side by side, each fleet keeps to its own outer lane
     const key = `${seat}${r.over ? 'o' : ''}`, mat = afloat[key] ||= new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); if (r.over) mat.clippingPlanes = this.clip;
     const other = r.twin === null ? null : LINES[r.twin], long = Math.min(.78, Math.max(.38, L.L / r.len * .84)), wide = (other ? .86 : 1.06) * (r.len < 3 ? .88 : 1);
@@ -371,7 +381,7 @@ export class Board {
     if (r.len > 1) { // the captain sits near the middle, but slides along the line to keep clear of ports and other captains
       let best = null, high = -1; for (let i = 1; i < 2 * r.len; i++) { const t = i / (2 * r.len), p = L.pos(t).setY(.3), room = Math.min(.5, ...Object.values(this.lines).filter((o) => o.face && !o.cutNow).map((o) => Math.hypot(o.face.position.x - p.x, o.face.position.z - p.z)), ...CITIES.map((c) => Math.hypot(c.x - p.x, c.z - p.z) + .1)), k = room - .15 * Math.abs(t - .5); if (k > high) { high = k; best = p; best.room = room; } }
       if (best.room > .33) { face = this.token(seat); face.position.copy(best); g.add(face); }
-    } const line = this.lines[r.id] = { g, L, pulse, face, off: (r.id * .37) % 1, y, hex, seat, tube, glow, beads, fresh: 0, over: r.over, room: long, lane: (other ? .27 : .33) * (r.len < 3 ? .92 : 1) }; pulse.visible = false; this.dim(line, !!this.cut?.[r.id]);
+    } const line = this.lines[r.id] = { g, L, pulse, face, off: (r.id * .37) % 1, y, hex, seat, tube, glow, beads, fresh: 0, over: r.over, room: long * .86, lane: (other ? .26 : .31) * (r.len < 3 ? .92 : 1) }; pulse.visible = false; this.dim(line, !!this.cut?.[r.id]);
     if (!animate) { this.renderer.shadowMap.needsUpdate = true; return; }
     const secs = .9 + r.len * .22, look = seat === this.me && r.len > 3 && !this.show && this.closeUp(r.id), wait = look && this.film(secs + 1.7, () => look) ? .55 : 0;
     let ship = shipModel(hex); if (sails(seat)) { ship = new THREE.Group(); const b = new THREE.Mesh(), z = fit(seat, .78, .36); dress(b, seat, { mine: seat === this.me }); b.scale.set(z.x, z.y, z.z); ship.add(b); } this.scene.add(ship); pulse.visible = false; if (face) face.visible = false; show(() => false); const ti = tube.geometry.index.count, gi = idx.length;
@@ -392,7 +402,7 @@ export class Board {
     const z = fit(seat, line.room, line.lane), sx = .05, sz = .065; for (const o of all) { dress(o, seat, { mine, cut, clip }); o.scale.set(z.x, z.y, z.z); const a = o.rotation.y, sh = o.children.find((c) => c.name === 'shade'); sh.scale.set(1, 1, 1.35); sh.position.set((sx * Math.cos(a) - sz * Math.sin(a)) / z.x, .02, (sx * Math.sin(a) + sz * Math.cos(a)) / z.z); }
   }
   dim(line, cut) {
-    const lit = this.lamp == null || this.lamp === line.seat; line.cutNow = cut; line.tube.material.color.set(cut ? '#5b646d' : line.hex).multiplyScalar(lit ? 1 : .32);
+    const lit = this.lamp == null || this.lamp === line.seat; line.cutNow = cut; line.tube.material.userData.live.value = cut ? 0 : lit ? 1 : .15; line.tube.material.color.set(cut ? '#5b646d' : line.hex).multiplyScalar(lit ? 1 : .32);
     this.outfit(line, cut); if (line.face) line.face.visible = !cut && lit;
   }
   // Light up one company's network and turn the rest down. null puts everything back.
@@ -493,7 +503,7 @@ export class Board {
   }
 
   frame(dt) {
-    this.time += dt; const T = this.time; this.walk(dt);
+    this.time += dt; const T = this.time; this.walk(dt); if (!calm) flow.value = (flow.value + dt * .42) % 1;
     for (const a of this.anims) { a.t += dt / a.sec; a.step(Math.max(0, Math.min(1, a.t))); if (a.t >= 1) { this.anims.delete(a); a.done?.(); } }
     if (this.shot) { const f = this.shot; f.t += dt; const a = f.at(Math.max(0, Math.min(1, (f.t - .5) / Math.max(.1, f.sec - .5)))), k = smooth(Math.min(1, f.t / .8)); this.place(f.t0.clone().lerp(a.t, k), f.d0 + (a.d - f.d0) * k, f.l0 + (f.lean - f.l0) * k); if (f.t >= f.sec) this.endShot(); }
     else if (this.fly) { const f = this.fly; f.t = Math.min(1, f.t + dt / .8); const k = smooth(f.t); this.place(f.t0.clone().lerp(f.t1, k), f.d0 + (f.d1 - f.d0) * k, f.l0 + (f.l1 - f.l0) * k); if (f.t >= 1) this.fly = null; }
