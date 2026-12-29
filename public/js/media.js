@@ -217,11 +217,14 @@ export class MediaManager {
 
   /** Switch camera ('video'), microphone ('audio') or speakers ('output') — live, without rejoining. */
   async setDevice(kind, id) {
-    this.devices[kind] = id || '';
+    const was = this.devices[kind]; this.devices[kind] = id || '';
     if (kind === 'output') { for (const p of this.peers.values()) this.applySink(p.video); return true; }
     if (!this.local) return true; // used the next time the camera/mic starts
     const old = kind === 'video' ? this.local.getVideoTracks()[0] : this.local.getAudioTracks()[0];
-    const fresh = await navigator.mediaDevices.getUserMedia(kind === 'video' ? { video: this.videoConstraints() } : { audio: this.audioConstraints() });
+    if (!old) return true; // choosing a device never switches it on by itself
+    let fresh;
+    try { fresh = await navigator.mediaDevices.getUserMedia(kind === 'video' ? { video: this.videoConstraints() } : { audio: this.audioConstraints() }); }
+    catch (e) { this.devices[kind] = was; throw e; } // keep the one that works
     const track = kind === 'video' ? fresh.getVideoTracks()[0] : fresh.getAudioTracks()[0];
     if (!track) return false;
     if (old) track.enabled = old.enabled; // keep muted / camera-off as it was

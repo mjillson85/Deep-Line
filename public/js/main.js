@@ -103,10 +103,10 @@ const hooks = {
     if (v.phase === 'over' && prev?.phase !== 'over') { const over = v; if (first) { board.home(); results(); } else setTimeout(() => { if (v === over) showdown(); }, 2200); }
   },
   room(r) {
-    if (['chat', 'menu', 'rules', 'player', 'history', 'leave'].includes(sheetKind)) { plates(); return; } // don't pull a panel out from under someone
+    if (['chat', 'devices', 'menu', 'rules', 'player', 'history', 'leave'].includes(sheetKind)) { plates(); return; } // don't pull a panel out from under someone
     if (!r.playing && v?.phase !== 'over') lobby(r); else if (sheetKind === 'lobby') { if (r.playing) closeSheet(); else lobby(r); } plates(); },
   chat(l, reset) { if (reset) { chat = []; unread = 0; } chat.push(...l); if (chat.length > 100) chat = chat.slice(-100); const m = l.at(-1); if (!reset && m && sheetKind !== 'chat') say(m.system ? m.text : `${m.name}: ${m.text}`); if (!reset && m && !m.system && m.pid !== ses?.pid) { if (sheetKind !== 'chat') unread++; sound('tap'); } if (sheetKind === 'chat') chatSheet(); else chatBadge(); },
-  faces, noVideo(pid) { const m = ses?.room?.members.find((k) => k.pid === pid); if (m && (m.media?.cam || ses.media.camOn) && !noVid.has(pid)) { noVid.add(pid); say(`Can't get video through to ${m.name}. The game still works. If one of you switches network, like a phone hotspot, it may connect.`, 'bad', 9000); } }, level(pid, l) { document.querySelector(`.plate[data-pid="${CSS.escape(pid || '')}"]`)?.classList.toggle('talk', l > .15); },
+  faces, noVideo(pid) { const m = ses?.room?.members.find((k) => k.pid === pid); if (m && (m.media?.cam || ses.media.camOn) && !noVid.has(pid)) { noVid.add(pid); say(`Can't get video through to ${m.name}. The game still works. If one of you switches network, like a phone hotspot, it may connect.`, 'bad', 9000); } }, level(pid, l) { if (sheetKind === 'devices' && pid === ses?.pid) $('meter')?.firstElementChild.style.setProperty('width', `${Math.min(100, l * 130)}%`); document.querySelector(`.plate[data-pid="${CSS.escape(pid || '')}"]`)?.classList.toggle('talk', l > .15); },
   gone(t, keep) { ses?.close(); if (!keep && location.search) window.history.replaceState(null, '', location.pathname); toTitle(); say(t); $('start').insertAdjacentHTML('afterbegin', `<p role="alert">${esc(t)}</p>`); },
   lost() { say('Connection lost. Trying to get back in.', 'bad', 60000); }, back() { say('Back online.', 'good'); },
 };
@@ -225,16 +225,30 @@ function faces() {
   for (const p of md.peers.values()) if (p.video && !p.video.isConnected) md.videoHost.append(p.video); // keep hearing people whose picture isn't shown
 }
 // Big labelled switches for the lobby, the menu and your own card. faces() keeps the words right.
-const avRow = () => `<div class="row av"><button class="alt" data-do="cam">${icon.cam}<span></span></button><button class="alt" data-do="mic">${icon.mic}<span></span></button></div>`;
+const avRow = () => `<div class="row av"><button class="alt" data-do="cam">${icon.cam}<span></span></button><button class="alt" data-do="mic">${icon.mic}<span></span></button><button class="alt" data-do="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg><span>Choose devices</span></button></div>`;
 function avText() {
-  const md = ses?.media; for (const b of document.querySelectorAll('.av button')) { const cam = b.dataset.do === 'cam', on = cam ? md?.camOn : md?.micOn; b.classList.toggle('lit', !!on); b.lastElementChild.textContent = `${on ? 'Turn off' : 'Turn on'} ${cam ? 'camera' : 'mic'}`; }
+  const md = ses?.media; for (const b of document.querySelectorAll('.av [data-do=cam], .av [data-do=mic]')) { const cam = b.dataset.do === 'cam', on = cam ? md?.camOn : md?.micOn; b.classList.toggle('lit', !!on); b.lastElementChild.textContent = `${on ? 'Turn off' : 'Turn on'} ${cam ? 'camera' : 'mic'}`; }
+}
+// Pick a camera, microphone and speakers. Names only show once the browser has allowed them.
+async function devicesSheet() {
+  const md = ses?.media; if (!md) return; const list = await md.listDevices(), on = md.camOn && ses.self;
+  const row = (kind, title, l) => (!l ? '' : `<label class="dev"><span>${title}</span><select data-dev="${kind}">${[{ id: '', label: 'Automatic' }, ...l].map((d) => `<option value="${esc(d.id)}" ${d.id === (md.devices[kind] || '') ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select></label>`);
+  sheet('devices', `${X}<h2 style="padding-right:48px">Camera and mic</h2><div id="preview">${on ? '' : `<p>${md.local ? 'Your camera is off.' : 'Turn on your camera to see yourself here.'}</p>`}</div><div id="meter" role="img" aria-label="Microphone level"><i></i></div><p class="tiny">${md.micOn ? 'Say something: the bar should move.' : 'Your mic is off.'}</p>${avRow().replace(/<button class="alt" data-do="devices">.*?<\/button>/, '')}
+  ${list.labelled ? '' : '<p>Turn on your camera or mic and allow it in your browser. Then you can pick them by name.</p>'}${row('video', 'Camera', list.video)}${row('audio', 'Microphone', list.audio)}${list.output?.length ? row('output', 'Speakers', list.output) : ''}<p class="tiny">Your choices are remembered on this computer. Changing them never turns anything on.</p>`);
+  if (on) { const p = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, srcObject: ses.self }); $('preview').append(p); p.play().catch(() => {}); } avText();
+}
+navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (sheetKind === 'devices') devicesSheet(); });
+async function pickDevice(kind, id) {
+  try { await ses.media.setDevice(kind, id); store.set('deepline.' + kind, id || null); }
+  catch (e) { say(e?.name === 'NotAllowedError' ? 'Your browser blocked that. Allow it for this site, then try again.' : 'That one didn\'t start. Another app may be using it, so I kept the one you had.', 'bad', 6500); }
+  faces(); if (sheetKind === 'devices') devicesSheet();
 }
 async function media(kind) {
   const md = ses.media, cam = kind === 'cam';
-  if (md.local && (cam ? md.local.getVideoTracks() : md.local.getAudioTracks()).length) { cam ? md.toggleCam() : md.toggleMic(); faces(); return; }
+  if (md.local && (cam ? md.local.getVideoTracks() : md.local.getAudioTracks()).length) { cam ? md.toggleCam() : md.toggleMic(); faces(); if (sheetKind === 'devices') devicesSheet(); return; }
   try { await md.start({ video: cam || md.camOn, audio: true }); if (cam && !md.camOn) say('No camera found, so just your voice is on.', 'bad'); }
   catch (e) { say(e?.name === 'NotAllowedError' ? 'Your browser blocked the camera or microphone. Allow it for this site, then try again.' : e?.message || 'Could not start the camera.', 'bad', 7000); }
-  faces();
+  faces(); if (sheetKind === 'devices') devicesSheet();
 }
 function playerSheet(seat) {
   const x = people().find((k) => k.seat === seat); if (!x) return; const md = ses.media, m = ses.room?.members.find((k) => k.pid === x.pid);
@@ -385,7 +399,7 @@ const DO = {
   letgo: () => { closeSheet(); send({ type: 'done' }); },
   skip: () => { endShow(); results(); sound('win'); }, race: () => raceSheet(),
   history: historySheet, pace: () => { const k = Object.keys(PACE), n = k[(k.indexOf(store.get('deepline.pace') || 'normal') + 1) % k.length]; store.set('deepline.pace', n); menuSheet(); },
-  aim: aimSheet, cam: () => media('cam'), mic: () => media('mic'),
+  aim: aimSheet, devices: () => devicesSheet(), cam: () => media('cam'), mic: () => media('mic'),
   close: shut,
   leave: () => { if (ses.online && v && v.phase !== 'over' && v.you) sheet('leave', `${X}<h2 style="padding-right:48px">Leave this game?</h2><p>A bot will run your company so the others can finish. You can come back and take over again with the same link or code.</p><div class="row"><button class="go" data-do="quit">Leave</button><button class="alt" data-do="close">Stay</button></div>`); else DO.quit(); }, offer: () => send({ type: 'offer' }), pass: () => send({ type: 'pass' }), results: () => { endShow(); results(); }, rules: () => sheet('rules', `${X}<h2>How to play</h2>${rules()}`, true), chat: () => (sheetKind === 'chat' ? closeSheet() : chatSheet()),
   keep: () => { arc = null; send({ type: 'keep', ids: [...picks] }).then((e) => e || board.home()); }, sound: () => { sound.toggle(); sound('tap'); menuSheet(); }, sea: () => { sound.toggleSea(); menuSheet(); }, quit: () => { if (location.search) window.history.replaceState(null, '', location.pathname); toTitle(); },
@@ -416,6 +430,7 @@ document.addEventListener('click', (e) => {
   else if (b.id === 'menu') menuSheet(); else if (b.id === 'whole') board.home(false, true); else if (b.id === 'mine') mineSheet(); else if (b.id === 'lay') routesSheet();
 });
 document.addEventListener('change', (e) => {
+  if (e.target.dataset?.dev) { pickDevice(e.target.dataset.dev, e.target.value); return; }
   const t = e.target; if (t.name === 'map') { store.set('deepline.map', t.value); const keep = [val('rivals'), val('level')]; store.set('deepline.rivals', keep[0]); store.set('deepline.level', keep[1]); toTitle(); }
   if (t.name === 'rmap') ses.ask('settings', { map: t.value }); if (t.name === 'rdraw') ses.ask('settings', { draw: +t.value }); if (t.name === 'rtrouble') ses.ask('settings', { trouble: t.value === '1' });
 });
