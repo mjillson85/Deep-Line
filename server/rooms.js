@@ -34,7 +34,7 @@ export class Room {
   constructor(io, { open = false, map } = {}) {
     this.io = io; this.open = open; this.banned = new Set(); this.code = makeCode();
     this.members = new Map(); // private key -> member
-    this.hostKey = null; this.game = null; this.settings = { map: 'world', trouble: true, draw: 3 }; this.timer = null; this.deadline = 0; this.chat = []; this.emptySince = Date.now();
+    this.hostKey = this.founder = null; this.game = null; this.settings = { map: 'world', trouble: true, draw: 3 }; this.timer = null; this.deadline = 0; this.chat = []; this.emptySince = Date.now();
     if (Object.hasOwn(MAPS, map || '')) this.settings.map = map;
     rooms.set(this.code, this);
   }
@@ -49,13 +49,13 @@ export class Room {
     let m = this.members.get(key);
     if (m) { // reconnect
       if (m.socketId && m.socketId !== socket.id) this.io.sockets.sockets.get(m.socketId)?.disconnect(true);
-      m.socketId = socket.id; m.connected = true;
+      m.socketId = socket.id; m.connected = true; if (key === this.founder && !this.open) this.hostKey = key; // the person who made the room gets it back
     } else if (this.game && (m = this.list().find((x) => x.bot && x.owner === key))) { // back after leaving: take the company over from the bot
       this.members.delete(m.key); Object.assign(m, { key, bot: undefined, owner: undefined, socketId: socket.id, connected: true, media: { cam: false, mic: false } });
       this.members.set(key, m); this.hostKey ||= key; this.game.player(m.pid).bot = false; this.system(`${m.name} is back.`);
     } else {
       m = { key, pid: randomBytes(6).toString('hex'), name: cleanName(name), face: Number.isInteger(face) && face >= 0 && face < 8 && !this.list().some((x) => x.face === face) ? face : this.freeFace(), socketId: socket.id, connected: true, media: { cam: false, mic: false }, seated: !this.game && this.seated().length < MAX_PLAYERS };
-      this.members.set(key, m); this.hostKey ||= key;
+      this.members.set(key, m); this.hostKey ||= key; this.founder ||= key; if (key === this.founder && !this.open) this.hostKey = key;
       this.system(`${m.name} ${m.seated ? 'joined' : 'is watching'}.`);
     }
     socket.join(this.code); this.emptySince = 0;
@@ -118,7 +118,8 @@ export class Room {
       p.bot = true; this.members.set('bot:' + m.pid, { ...m, key: 'bot:' + m.pid, owner: kicked ? undefined : m.key, bot: 'medium', socketId: null, connected: true, media: {} });
       this.system(`${m.name} left. A bot is running their company.`);
     } else this.system(`${m.name} left.`);
-    if (this.hostKey === m.key) { const h = this.list().filter((x) => !x.bot); this.hostKey = (h.find((x) => x.connected) || h[0])?.key || null; }
+    if (this.hostKey === m.key) this.newHost();
+    if (!this.list().some((x) => !x.bot) && !this.game) return this.destroy(); // nobody left and nothing to come back to
     if (!this.humansHere()) this.emptySince ||= Date.now();
     this.broadcast(); this.push();
   }
@@ -127,8 +128,13 @@ export class Room {
     this.io.to(this.code).emit('peerLeft', { pid: m.pid });
     if (!this.humansHere()) this.emptySince = Date.now();
     this.broadcast(); this.tick();
-    if (this.open && !this.game) setTimeout(() => { if (!m.connected && !this.game && this.members.get(m.key) === m) this.leave(m); }, CLOCK.ghost).unref(); // strangers shouldn't wait on an empty chair
+    setTimeout(() => {
+      if (m.connected || this.members.get(m.key) !== m) return;
+      if (this.open && !this.game) this.leave(m); // strangers shouldn't wait on an empty chair
+      else if (this.hostKey === m.key && this.humansHere()) { this.newHost(); this.system(`${this.members.get(this.hostKey).name} is the host now.`); this.broadcast(); }
+    }, CLOCK.ghost).unref();
   }
+  newHost() { const h = this.list().filter((x) => !x.bot); this.hostKey = (h.find((x) => x.connected) || h[0])?.key || null; }
 
   // Whoever must move next gets a clock. Bots, and players who run out of time, are played by the bot brain.
   tick() {
@@ -158,7 +164,7 @@ export class Room {
   userChat(m, text) {
     text = String(text || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 240);
     if (this.open && !QUICK.includes(text)) return 'Open games only have the ready-made messages';
-    if (!text || Date.now() - (m.lastChat || 0) < 400) return null;
+    if (!text || Date.now() - (m.lastChat || 0) < (this.open ? 2500 : 400)) return null;
     m.lastChat = Date.now(); this.pushChat({ pid: m.pid, name: m.name, text }); return null;
   }
   setMedia(m, media) { if (this.open) return 'Open games have no cameras or mics'; m.media = { cam: !!media?.cam, mic: !!media?.mic }; this.broadcast(); return null; }

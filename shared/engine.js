@@ -99,7 +99,9 @@ export class Game {
   }
 
   // Returns an error string, or null when the move was made.
-  act(id, a) {
+  act(id, a) { const passes = this.s.passes, err = this.move(id, a); if (err) this.s.passes = passes; return err; } // a refused move changes nothing
+  move(id, a) {
+    if (!a || typeof a !== 'object' || (a.route !== undefined && !Number.isInteger(a.route))) return 'That move makes no sense';
     const s = this.s, p = this.player(id);
     if (!p || !a) return 'Not in this game';
     if (s.phase === 'over') return 'The game is over';

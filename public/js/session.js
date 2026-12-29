@@ -54,7 +54,7 @@ export class OnlineSession {
     s.on('chatHistory', (l) => hooks.chat(l, true)); s.on('chat', (m) => hooks.chat([m]));
     s.on('kicked', () => hooks.gone('The host removed you from the room.'));
     s.on('disconnect', (why) => { if (this.dead) return; if (why === 'io server disconnect') { this.code = null; hooks.gone('This room is open in another tab or window.', true); } else hooks.lost(); });
-    s.on('connect', () => { if (this.code) this.ask('join', { code: this.code, key: this.key, name: this.name, build: BUILD }).then((r) => (r.ok ? (this.media.announce(), hooks.back()) : hooks.gone('That room has closed.'))); });
+    s.on('connect', () => { if (this.code) this.ask('join', { code: this.code, key: this.key, name: this.name, build: BUILD }).then((r) => (r.ok ? (this.pid = r.pid, this.media.setMyPid(r.pid), this.media.announce(), this.room && hooks.room(this.room), hooks.back()) : hooks.gone('That room has closed.'))); });
   }
   ask(ev, d) { return new Promise((r) => (d === undefined ? this.io.emit(ev, r) : this.io.emit(ev, d, r))); }
   async enter(name, code, face, extra = {}) { this.name = name; const r = await this.ask(code ? 'join' : 'create', { code, name, key: this.key, face, build: BUILD, ...extra }); if (r.ok) { this.code = r.code; this.pid = r.pid; this.media.setMyPid(r.pid); if (this.room) { this.media.syncMembers(this.room.open ? [] : this.room.members); this.hooks.room(this.room); } } return r.ok ? null : r.error; }

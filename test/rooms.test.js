@@ -48,3 +48,18 @@ test('open games: listed for strangers, no cameras or typed chat, and empty chai
   assert.ok((await say(c, 'start')).ok); assert.match((await say(d, 'join', { code: A.code, key: key('d'), listed: true })).error, /started/);
   for (const s of [b, c, d, f]) s.close(); await srv.close(); for (const r of rooms.values()) r.destroy();
 });
+
+test('nobody can take a seat that is not theirs, and a room never gets stuck without a host', async () => {
+  CLOCK.ghost = 40; CLOCK.bot = 100000; const srv = await startServer({ port: 0, quiet: true }), url = `http://localhost:${srv.port}`, nap = (ms) => new Promise((r) => setTimeout(r, ms)), key = (c) => c.repeat(20);
+  const say = (s, ev, d) => new Promise((r) => s.emit(ev, ...(d === undefined ? [r] : [d, r]))), mk = () => { const s = io(url, { forceNew: true, transports: ['websocket'] }); s.on('state', (x) => { s.view = x.view; }); return s; };
+  let a = mk(); const A = await say(a, 'create', { key: key('a'), name: 'Ann' }), b = mk(), B = await say(b, 'join', { code: A.code, key: key('b'), name: 'Bo' }), room = rooms.get(A.code);
+  await say(a, 'start'); await say(b, 'leave'); const x = mk();
+  assert.match((await say(x, 'join', { code: A.code, key: 'bot:' + B.pid })).error, /Bad client key/); assert.equal(x.view, undefined, 'a stranger never sees the hand of someone who left');
+  assert.equal((await say(b, 'join', { code: A.code, key: key('b') })).pid, B.pid, 'the real owner still gets it back');
+  for (const route of ['length', '__proto__', 1.5, {}]) assert.match((await say(a, 'act', { type: 'lease', route, color: 'R' })).error, /no sense/);
+  a.close(); await nap(120); assert.equal(room.members.get(room.hostKey).name, 'Bo'); room.game.finish(); await say(b, 'addBot', {}); assert.ok((await say(b, 'start')).ok, 'the next player can start another game');
+  a = mk(); await say(a, 'join', { code: A.code, key: key('a'), name: 'Ann' }); assert.equal(room.members.get(room.hostKey).name, 'Ann', 'whoever made a private room gets it back');
+  const n = rooms.size; for (let i = 0; i < 50; i++) x.emit('create', null); for (let i = 0; i < 20; i++) await say(x, 'create', { key: key('c') }); assert.equal(rooms.size, n + 1, 'one connection, one room');
+  const code = [...rooms.keys()].at(-1); assert.equal((await say(x, 'join', { code, key: key('d') })).ok, false); assert.equal(rooms.size, n);
+  for (const s of [a, b, x]) s.close(); await srv.close(); for (const r of rooms.values()) r.destroy();
+});
