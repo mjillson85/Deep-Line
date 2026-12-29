@@ -1,4 +1,4 @@
-// From vegas-poker by GuinnessStache (MIT, see LICENSE-vegas-poker). Unchanged apart from this line.
+// From vegas-poker by GuinnessStache (MIT, see LICENSE-vegas-poker). Added here: a notice when video can't connect, and safer device switching.
 // WebRTC mesh for webcam + mic sharing. Uses the "perfect negotiation" pattern so
 // either side can add media at any time. Signaling goes through the game socket.
 

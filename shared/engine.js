@@ -219,7 +219,7 @@ export class Game {
     const t = this.map.ROUTES.filter((r) => ok(r, s.players.length < 3)); return (t.length ? t : this.map.ROUTES.filter((r) => ok(r, true))).map((r) => r.id);
   }
   send(route, by) {
-    const s = this.s, r = this.map.ROUTES[route], kind = r.len <= 2 ? 'anchor' : TROUBLE[Math.floor(this.rand() * 2)];
+    const s = this.s, r = this.map.ROUTES[route], kind = r.len <= 2 ? 'anchor' : TROUBLE[this.rand() < .75 ? 0 : 1];
     s.aim = null; s.lastHit = s.owner[route]; (s.struck ||= []).push(route); s.trouble = { route, kind, due: s.turnNo + s.players.length, by }; this.log('trouble', { p: s.owner[route], route, kind, by });
   }
 

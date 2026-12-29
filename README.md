@@ -48,7 +48,7 @@ Fun review, late December 2026 (bots only, 400 games per row, World, trouble on;
 ## Cameras
 
 In an online room, use Turn on camera and Turn on mic in the room screen or the menu, or the small buttons on your own portrait. Tap someone else's portrait to mute or hide them, just for you.
-public/js/media.js is vegas-poker's camera code, unchanged. Video goes directly between players, up to 480x360.
+public/js/media.js is vegas-poker's camera code, with device picking and failure notices added. Video goes directly between players, up to 480x360.
 
 - Browsers only allow cameras on HTTPS or localhost. Friends joining by a plain http://192.168... address can play but not turn a camera on.
 - Some strict networks need a relay. Set TURN_URL, TURN_USERNAME and TURN_CREDENTIAL (see render.yaml).

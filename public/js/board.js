@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mapOf } from '../../shared/maps.js';
+import { loadShark, ready as sharkReady, makeShark, swim, circle, attack, CHOMP, SECONDS } from './shark.js';
 import { PLAYER, CARD, TROUBLE } from './look.js';
 import { captainURL } from './captains.js';
 const CASING = '#0a1a30';
@@ -134,7 +135,7 @@ export class Board {
     k.addEventListener('start', () => { this.fly = null; this.touched = true; });
     new ResizeObserver(() => this.resize()).observe(host);
     let down = null; const el = R.domElement;
-    el.addEventListener('pointerdown', (e) => { down = down ? { many: true } : { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    el.addEventListener('pointerdown', (e) => { if (this.show) { this.show.t = 1; down = null; return; } down = down ? { many: true } : { x: e.clientX, y: e.clientY, t: performance.now() }; });
     addEventListener('pointercancel', () => { down = null; });
     el.addEventListener('pointerup', (e) => { const d = down; down = null; if (d && !d.many && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 9 && performance.now() - d.t < 600) this.pick(e); });
     el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !e.buttons) el.style.cursor = this.hit(e) === null ? 'grab' : 'pointer'; });
@@ -143,7 +144,7 @@ export class Board {
 
   // Put a map on the table. Everything from the last one is thrown away.
   load(id) {
-    if (this.mapId === id) return; this.mapId = id; useMap(mapOf(id)); this.racers = [];
+    if (this.mapId === id) return; this.mapId = id; useMap(mapOf(id)); this.racers = []; this.prowler = this.show = null; this.bitten = null; if (!calm) loadShark();
     this.scene?.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); } });
     this.owner = ROUTES.map(() => -1); this.lines = {}; this.anims.clear(); this.ready = new Set(); this.places = null; this.trouble = null; this.aims = null; this.aimKey = ''; this.touched = false;
     this.clip = WRAP ? [new THREE.Plane(V(1, 0, 0), -BOUNDS.x0), new THREE.Plane(V(-1, 0, 0), BOUNDS.x1)] : null;
@@ -388,16 +389,35 @@ export class Board {
     const G = this.aims = new THREE.Group(), one = this.badge('M12 2a10 10 0 1 0 0 20a10 10 0 0 0 0-20zM12 5a7 7 0 1 1 0 14a7 7 0 0 1 0-14zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z', '#c3212b', '#fff', WRAP ? .4 : .36);
     for (const id of ids) { const b = one.clone(); b.position.copy(LINES[id].pos(.5).setY(.42)); G.add(b); } this.scene.add(G);
   }
-  setTrouble(t, cut, hit) {
-    const was = this.cut || []; this.cut = cut; ROUTES.forEach((r) => { if (!!was[r.id] !== !!cut[r.id] && this.lines[r.id]) this.dim(this.lines[r.id], cut[r.id]); });
-    for (const o of this.badges.children) { o.material.map.dispose(); o.material.dispose(); } this.badges.clear(); this.trouble = null; const big = WRAP ? 1 : .9;
-    ROUTES.forEach((r) => { if (cut[r.id]) { const b = this.badge('M5 3l7 6 7-6 2 2-6 7 6 7-2 2-7-6-7 6-2-2 6-7-6-7z', '#c3212b', '#fff', .42 * big); b.position.copy(LINES[r.id].pos(.5).setY(.32)); this.badges.add(b); } });
-    if (t) { const b = this.badge(TROUBLE[t.kind].path, '#0d1b30', '#ff4d3d', .8 * big), c = LINES[t.route].pos(.5); b.position.copy(c.setY(.5)); this.badges.add(b); this.trouble = { b, c: c.clone(), kind: t.kind }; }
-    if (hit && !calm) { const b = this.badge(TROUBLE[hit.kind].path, '#c3212b', '#fff', 1), c = LINES[hit.route].pos(.5).setY(.6); this.scene.add(b); b.position.copy(c);
+  setTrouble(t, cut, hit, mine = false) {
+    if (hit?.kind === 'shark' && !calm && sharkReady() && this.lines[hit.route]) this.bitten = hit.route; // the cable stays whole until the jaws close
+    this.cutAll = cut; this.showCuts(); const big = WRAP ? 1 : .9; if (this.prowler) { this.scene.remove(this.prowler); this.prowler = null; }
+    for (const o of this.badges.children) { o.material.map?.dispose(); o.material.dispose(); } this.badges.clear(); this.trouble = null;
+    ROUTES.forEach((r) => { if (this.cut[r.id]) this.cross(r.id); });
+    if (t) {
+      const c = LINES[t.route].pos(.5).setY(.5);
+      if (t.kind === 'shark' && !calm && sharkReady()) { const b = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff4d3d', transparent: true, opacity: .85, depthTest: false, toneMapped: false })); b.position.copy(c).setY(.3); b.renderOrder = 3; this.badges.add(b); this.prowler = makeShark(WRAP ? 1.75 : 1.5, true); this.scene.add(this.prowler); this.trouble = { b, c: c.clone(), kind: 'shark', swims: true }; }
+      else { const b = this.badge(TROUBLE[t.kind].path, '#0d1b30', '#ff4d3d', .8 * big); b.position.copy(c); this.badges.add(b); this.trouble = { b, c: c.clone(), kind: t.kind }; if (t.kind === 'shark') loadShark().then((m) => { if (m && this.trouble?.b === b) this.setTrouble(t, cut); }); }
+    }
+    if (!hit || calm) return; if (this.bitten === hit.route) { this.bite(hit.route, mine); return; }
+    { const b = this.badge(TROUBLE[hit.kind].path, '#c3212b', '#fff', 1), c = LINES[hit.route].pos(.5).setY(.6); this.scene.add(b); b.position.copy(c);
       this.run(1.3, (k) => { b.scale.setScalar(big * (k < .35 ? 2.6 - k * 4 : 1.2 + Math.sin(k * 60) * .12 * (1 - k))); b.position.x = c.x + (k > .35 ? Math.sin(k * 70) * .09 * (1 - k) : 0); b.material.opacity = k > .8 ? (1 - k) * 5 : 1; }, () => { this.scene.remove(b); b.material.map.dispose(); b.material.dispose(); }); }
   }
-
-  // A contract just went live: a big pulse runs from one city to the other.
+  showCuts() { const was = this.cut || []; this.cut = this.cutAll.map((x, i) => x && i !== this.bitten); ROUTES.forEach((r) => { if (!!was[r.id] !== !!this.cut[r.id] && this.lines[r.id]) this.dim(this.lines[r.id], this.cut[r.id]); }); }
+  cross(id) { const b = this.badge('M5 3l7 6 7-6 2 2-6 7 6 7-2 2-7-6-7 6-2-2 6-7-6-7z', '#c3212b', '#fff', .42 * (WRAP ? 1 : .9)); b.position.copy(LINES[id].pos(.5).setY(.32)); this.badges.add(b); }
+  // The bite. Whoever sent it and whoever owns the cable get a closer look; a click skips it.
+  bite(id, close) {
+    const S = this.scene, c = LINES[id].pos(.5), fish = makeShark(WRAP ? 1.5 : 1.35), view = close && this.cam.position.distanceTo(this.ctl.target) > 9 ? { p: this.cam.position.clone(), t: this.ctl.target.clone() } : null; S.add(fish); if (this.lines[id]?.face) this.lines[id].face.visible = false; let bit = false, wet = false;
+    if (view) this.go(V(c.x, 0, c.z - .55), WRAP ? 9.5 : 8.5);
+    const chomp = () => { if (bit) return; bit = true; if (this.bitten === id) this.bitten = null; if (this.scene !== S) return; this.showCuts(); this.splash(c.x, c.z, 1.1, '#ffd9c9'); };
+    const a = { t: 0, sec: SECONDS, step: (t) => { attack(fish, c, t); if (t > .1 && !wet) { wet = true; this.splash(c.x, c.z - 1.1, 1); } if (t >= CHOMP) chomp(); if (t > .76 && wet !== 2) { wet = 2; this.splash(c.x, c.z - 1, .8); } }, done: () => { chomp(); if (this.scene === S && this.cut[id]) this.cross(id); S.remove(fish); this.show = null; if (view && this.scene === S) { this.fly = { t: 0, p0: this.cam.position.clone(), t0: this.ctl.target.clone(), p1: view.p, t1: view.t }; } } };
+    this.show = a; this.anims.add(a);
+  }
+  splash(x, z, size, tint = '#ffffff') {
+    const S = this.scene, drops = Array.from({ length: 16 }, (_, i) => { const k = this.spark(i % 3 ? '#ffffff' : tint, .3 * size), a = i * 2.4; k.userData = { x: Math.cos(a) * (.5 + (i % 5) * .22), z: Math.sin(a) * (.5 + (i % 4) * .22), up: 1.3 + (i % 6) * .3 }; S.add(k); return k; });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false, toneMapped: false })); ring.position.set(x, .26, z); ring.renderOrder = 3; S.add(ring);
+    this.run(.75, (t) => { drops.forEach((k) => { const u = k.userData; k.position.set(x + u.x * t * size, .3 + (u.up * t - 1.9 * t * t) * size, z + u.z * t * size); k.material.opacity = 1 - t; }); ring.scale.setScalar(size * (.25 + t * .95)); ring.material.opacity = .8 * (1 - t); }, () => { drops.forEach((k) => { S.remove(k); k.material.dispose(); }); S.remove(ring); ring.geometry.dispose(); ring.material.dispose(); });
+  }
   burst(path, hex) {
     if (!path?.length || calm) return; const s = [0, 1, 2, 3, 4].map((i) => { const k = this.spark(hex, .75 - i * .12); this.scene.add(k); return k; }), total = path.length;
     this.run(.55 * total + .5, (t) => s.forEach((k, i) => { const u = Math.max(0, Math.min(total - 1e-4, t * (total + .3) - i * .06)), n = Math.floor(u), { city, route } = path[n], f = ROUTES[route].a === city ? u - n : 1 - (u - n); k.position.copy(LINES[route].pos(f).setY(.24)); k.material.opacity = t > .94 ? (1 - t) * 16 : 1; }), () => s.forEach((k) => this.scene.remove(k)));
@@ -428,7 +448,8 @@ export class Board {
       this.ripple.offset.set(Math.sin(T * .12) * .06 + T * .004, T * .008);
       for (const id of this.ready) this.placeSlots(ROUTES[id], .06 + .05 * Math.sin(T * 4 - ROUTES[id].id));
       for (const id in this.lines) { const l = this.lines[id], t = (T * .45 / Math.max(1, l.L.L) + l.off) % 1; const on = T < l.fresh && !l.cutNow; l.pulse.visible = on; if (l.fresh) { l.beads.forEach((b, i) => { b.position.y = l.y - .03 + (on ? .1 * Math.max(0, Math.sin(T * 6 - i * .8)) : 0); }); if (!on) l.fresh = 0; } if (!on) continue; l.pulse.position.copy(l.L.pos(t).setY(l.y + .3)); l.pulse.material.opacity = Math.min(1, Math.min(t, 1 - t) * 8); }
-      if (this.trouble) { const { b, c, kind } = this.trouble; if (kind === 'shark') b.position.set(c.x + Math.cos(T * 1.8) * .22, c.y, c.z + Math.sin(T * 1.8) * .16); else b.material.rotation = kind === 'storm' ? -T * 1.4 : Math.sin(T * 2.4) * .3; b.scale.setScalar((WRAP ? .8 : .72) * (1 + .07 * Math.sin(T * 5))); }
+      swim(dt); if (this.trouble?.swims) { circle(this.prowler, this.trouble.c, T); this.trouble.b.scale.setScalar(1.3 + .07 * Math.sin(T * 5)); }
+      else if (this.trouble) { const { b, c, kind } = this.trouble; if (kind === 'shark') b.position.set(c.x + Math.cos(T * 1.8) * .22, c.y, c.z + Math.sin(T * 1.8) * .16); else b.material.rotation = kind === 'storm' ? -T * 1.4 : Math.sin(T * 2.4) * .3; b.scale.setScalar((WRAP ? .8 : .72) * (1 + .07 * Math.sin(T * 5))); }
       for (const o of this.marks.children) if (o.userData.ring) o.scale.setScalar(1 + .15 * Math.sin(T * 5));
     } else for (const id in this.lines) this.lines[id].pulse.visible = false;
     if ((this.tick = (this.tick || 0) + 1) % 8 === 1) this.tidyLabels();
