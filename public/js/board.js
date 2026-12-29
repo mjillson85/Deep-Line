@@ -73,7 +73,7 @@ function seaTexture() {
   return painted('sea', small ? 2048 : WRAP ? 3072 : 2048, '#1259ab', (g, S, w, h) => {
     const land = landPath(S);
     // chart lines
-    { const q = g.createRadialGradient(w * .45, h * .5, h * .2, w * .5, h * .5, w * .62); q.addColorStop(0, 'rgba(14,47,82,.05)'); q.addColorStop(1, 'rgba(10,34,64,.42)'); g.fillStyle = q; g.fillRect(0, 0, w, h); }
+    { const q = g.createRadialGradient(w * .45, h * .5, h * .2, w * .5, h * .5, w * .62); q.addColorStop(0, 'rgba(14,47,82,.05)'); q.addColorStop(1, 'rgba(10,34,64,.2)'); g.fillStyle = q; g.fillRect(0, 0, w, h); }
     g.strokeStyle = 'rgba(255,255,255,.1)'; g.lineWidth = 2; g.setLineDash([10, 12]); const step = S * (WRAP ? 1.92 : 1.72); g.beginPath(); for (let x = step / 2; x < w; x += step) { g.moveTo(x, 0); g.lineTo(x, h); } for (let y = step / 2; y < h; y += step) { g.moveTo(0, y); g.lineTo(w, y); } g.stroke(); g.setLineDash([]);
     g.save(); g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineCap = g.lineJoin = 'round'; for (const [k, x, z, m] of INK) { g.save(); g.translate((x - BOUNDS.x0) * S, (z - BOUNDS.z0) * S); const q = S * .0105 * m; g.scale(q, q); g.lineWidth = 2.4; g.stroke(new Path2D(INKS[k])); g.restore(); } g.restore();
     g.lineJoin = 'round';
@@ -203,7 +203,7 @@ export class Board {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); m.position.set(.035, 0, .055); m.renderOrder = .5; S.add(m);
     }
     { // lamp and age on the paper: brighter toward the lamp, darker in the corners. Pieces stand above it.
-      const light = tex(canvas(1024, 512, (g) => { let q = g.createRadialGradient(360, 150, 40, 420, 210, 760); q.addColorStop(0, 'rgba(255,236,196,.13)'); q.addColorStop(.45, 'rgba(255,236,196,0)'); g.fillStyle = q; g.fillRect(0, 0, 1024, 512); g.save(); g.scale(1, .5); q = g.createRadialGradient(512, 512, 430, 512, 512, 760); q.addColorStop(0, 'rgba(6,16,30,0)'); q.addColorStop(1, 'rgba(6,16,30,.5)'); g.fillStyle = q; g.fillRect(0, 0, 1024, 1024); g.restore(); }));
+      const light = tex(canvas(1024, 512, (g) => { let q = g.createRadialGradient(360, 150, 40, 420, 210, 760); q.addColorStop(0, 'rgba(255,244,220,.05)'); q.addColorStop(.45, 'rgba(255,236,196,0)'); g.fillStyle = q; g.fillRect(0, 0, 1024, 512); g.save(); g.scale(1, .5); q = g.createRadialGradient(512, 512, 560, 512, 512, 740); q.addColorStop(0, 'rgba(6,16,30,0)'); q.addColorStop(1, 'rgba(6,16,30,.12)'); g.fillStyle = q; g.fillRect(0, 0, 1024, 1024); g.restore(); }));
       const m = new THREE.Mesh(flat(W, H), new THREE.MeshBasicMaterial({ map: light, transparent: true, depthWrite: false, toneMapped: false })); m.position.set(CX, .155, CZ); m.renderOrder = 3.5; S.add(m);
     }
     // landmarks: flat pictures lying just above the land, under the cables
@@ -247,14 +247,14 @@ export class Board {
     const cast = (blur, a, grow, dx, dz, y) => { const f = tex(canvas(512, 256, (g) => { g.filter = `blur(${blur}px)`; g.fillStyle = `rgba(0,0,0,${a})`; g.fillRect(56, 46, 400, 164); })); put(flat((W + grow) * 512 / 400, (H + grow) * 256 / 164), paint(f, { transparent: true, depthWrite: false }), CX + dx, y, CZ + dz); };
     cast(22, .9, 1.5, .34, .56, -.392); cast(6, .85, 1.55, .06, .12, -.389);
     const M = MARGIN, rule = .045, solid = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: .6 });
-    const wood = .17, out = M + rule + wood, tall = .36; // a walnut frame with a lit top edge and a dark foot
+    const wood = .135, out = M + rule + wood, tall = .36; // a walnut frame with a lit top edge and a dark foot
     put(new THREE.BoxGeometry(W + 2 * out, tall, H + 2 * out), new THREE.MeshBasicMaterial({ color: '#1f120a', toneMapped: false }), CX, -.2, CZ);
     { const w2 = W + 2 * out, h2 = H + 2 * out, k = 60, m = out * k, bez = tex(canvas(Math.round(w2 * k), Math.round(h2 * k), (g) => { const w = g.canvas.width, h = g.canvas.height, side = (pts, c0, c1, x0, y0, x1, y1) => { const q = g.createLinearGradient(x0, y0, x1, y1); q.addColorStop(0, c0); q.addColorStop(1, c1); g.fillStyle = q; g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.fill(); }, t = wood * k + 2;
         side([[0, 0], [w, 0], [w - m, m], [m, m]], '#a8713c', '#6b4122', 0, 0, 0, t); side([[0, 0], [m, m], [m, h - m], [0, h]], '#93602f', '#5f391d', 0, 0, t, 0); side([[w, 0], [w, h], [w - m, h - m], [w - m, m]], '#4a2a14', '#6b4122', w, 0, w - t, 0); side([[0, h], [m, h - m], [w - m, h - m], [w, h]], '#432512', '#6b4122', 0, h, 0, h - t);
         g.strokeStyle = 'rgba(255,214,150,.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(1, h); g.lineTo(1, 1); g.lineTo(w, 1); g.stroke(); g.fillStyle = 'rgba(30,14,4,.1)'; for (let i = 0; i < 900; i++) g.fillRect((i * 733) % w, (i * 397) % h, 14 + i % 40, 1); })); put(flat(w2, h2), paint(bez), CX, -.016, CZ); }
     // The border is the score track: 100 spaces, clockwise from 0 in the bottom left corner.
     const px = small ? 70 : 100, w = Math.round((W + 2 * M) * px), h = Math.round((H + 2 * M) * px), track = (g) => {
-      const m = M * px, X = (x) => (x - BOUNDS.x0 + M) * px, Z = (z) => (z - BOUNDS.z0 + M) * px; g.fillStyle = '#eadbb5'; g.fillRect(0, 0, w, h); for (let i = 0; i < 5200; i++) { g.fillStyle = i % 2 ? 'rgba(120,86,40,.05)' : 'rgba(255,250,232,.09)'; g.fillRect((i * 911) % w, (i * 577) % h, 3 + i % 9, 1 + i % 2); } g.textAlign = 'center'; g.textBaseline = 'middle';
+      const m = M * px, X = (x) => (x - BOUNDS.x0 + M) * px, Z = (z) => (z - BOUNDS.z0 + M) * px; g.fillStyle = '#f3e8cb'; g.fillRect(0, 0, w, h); for (let i = 0; i < 5200; i++) { g.fillStyle = i % 2 ? 'rgba(120,86,40,.03)' : 'rgba(255,250,232,.09)'; g.fillRect((i * 911) % w, (i * 577) % h, 3 + i % 9, 1 + i % 2); } g.textAlign = 'center'; g.textBaseline = 'middle';
       for (let i = 0; i < 100; i++) {
         const a = spot(i), b = spot(i + 1), q = spot(i - 1), side = a.side, cx = X(a.x), cy = Z(a.z), ten = i % 10 === 0, five = i % 5 === 0, len = (Math.hypot(b.x - a.x, b.z - a.z) + Math.hypot(a.x - q.x, a.z - q.z)) / 2 * px, bw = a.corner ? m : side ? len : m, bh = a.corner ? m : side ? m : len;
         if (five) { const q = g.createLinearGradient(cx, cy - bh / 2, cx, cy + bh / 2); q.addColorStop(0, ten ? '#20426a' : '#d9c18a'); q.addColorStop(1, ten ? '#10223d' : '#c6a96b'); g.fillStyle = q; g.fillRect(cx - bw / 2, cy - bh / 2, bw, bh); }
