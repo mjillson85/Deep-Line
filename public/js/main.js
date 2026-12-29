@@ -217,6 +217,7 @@ function faces() {
   for (const el of document.querySelectorAll('.plate')) {
     const pid = el.dataset.pid, me = pid === ses.pid, slot = el.querySelector('.face'), m = ses.room?.members.find((k) => k.pid === pid); let vid = null;
     if (me) { if (md.camOn && ses.self) { vid = ses.selfVid ||= Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, className: 'me' }); if (vid.srcObject !== ses.self) vid.srcObject = ses.self; } } else if (m?.media?.cam) vid = md.videoMap().get(pid) || null;
+    if (vid && !me && !vid.videoWidth) { if (!vid.dataset.wait) { vid.dataset.wait = '1'; vid.addEventListener('resize', () => faces()); } vid = null; } // no picture has arrived yet: keep showing their captain, not a black box
     const had = slot.querySelector('video'); if (had && had !== vid) (had.className === 'me' ? had.remove() : md.videoHost.append(had));
     if (vid && vid.parentNode !== slot) { slot.append(vid); vid.play().catch(() => {}); }
     el.classList.toggle('live', !!vid); el.classList.toggle('hush', md.isMuted(pid));
@@ -229,11 +230,19 @@ const avRow = () => `<div class="row av"><button class="alt" data-do="cam">${ico
 function avText() {
   const md = ses?.media; for (const b of document.querySelectorAll('.av [data-do=cam], .av [data-do=mic]')) { const cam = b.dataset.do === 'cam', on = cam ? md?.camOn : md?.micOn; b.classList.toggle('lit', !!on); b.lastElementChild.textContent = `${on ? 'Turn off' : 'Turn on'} ${cam ? 'camera' : 'mic'}`; }
 }
+// A camera that is on but sends only black (covered lens, wrong camera, another app holding it): say so instead of leaving a black box.
+let darkFor = 0;
+setInterval(() => {
+  const md = ses?.media, vid = ses?.selfVid; if (!md?.camOn || !vid?.videoWidth || document.hidden) { darkFor = 0; if (!md?.camOn) dark(false); return; }
+  const c = dark.cv ||= Object.assign(document.createElement('canvas'), { width: 16, height: 12 }), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(vid, 0, 0, 16, 12); const d = g.getImageData(0, 0, 16, 12).data; let top = 0; for (let i = 0; i < d.length; i += 4) top = Math.max(top, d[i], d[i + 1], d[i + 2]);
+  darkFor = top < 14 ? darkFor + 1 : 0; if (darkFor === 3) { dark(true); if (sheetKind !== 'devices') say('Your camera is only sending black. Check its cover, or open Camera and mic in the menu to pick another one.', 'bad', 9000); } else if (!darkFor) dark(false);
+}, 1500);
+function dark(on) { if (dark.on === on) return; dark.on = on; if (sheetKind === 'devices') devicesSheet(); }
 // Pick a camera, microphone and speakers. Names only show once the browser has allowed them.
 async function devicesSheet() {
   const md = ses?.media; if (!md) return; const list = await md.listDevices(), on = md.camOn && ses.self;
   const row = (kind, title, l) => (!l ? '' : `<label class="dev"><span>${title}</span><select data-dev="${kind}">${[{ id: '', label: 'Automatic' }, ...l].map((d) => `<option value="${esc(d.id)}" ${d.id === (md.devices[kind] || '') ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select></label>`);
-  sheet('devices', `${X}<h2 style="padding-right:48px">Camera and mic</h2><div id="preview">${on ? '' : `<p>${md.local ? 'Your camera is off.' : 'Turn on your camera to see yourself here.'}</p>`}</div><div id="meter" role="img" aria-label="Microphone level"><i></i></div><p class="tiny">${md.micOn ? 'Say something: the bar should move.' : 'Your mic is off.'}</p>${avRow().replace(/<button class="alt" data-do="devices">.*?<\/button>/, '')}
+  sheet('devices', `${X}<h2 style="padding-right:48px">Camera and mic</h2><div id="preview">${on ? '' : `<p>${md.local ? 'Your camera is off.' : 'Turn on your camera to see yourself here.'}</p>`}</div>${dark.on ? '<p class="hint"><b>This camera is only sending black.</b> Check its cover, close other apps that use it, or pick another one below.</p>' : ''}<div id="meter" role="img" aria-label="Microphone level"><i></i></div><p class="tiny">${md.micOn ? 'Say something: the bar should move.' : 'Your mic is off.'}</p>${avRow().replace(/<button class="alt" data-do="devices">.*?<\/button>/, '')}
   ${list.labelled ? '' : '<p>Turn on your camera or mic and allow it in your browser. Then you can pick them by name.</p>'}${row('video', 'Camera', list.video)}${row('audio', 'Microphone', list.audio)}${list.output?.length ? row('output', 'Speakers', list.output) : ''}<p class="tiny">Your choices are remembered on this computer. Changing them never turns anything on.</p>`);
   if (on) { const p = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, srcObject: ses.self }); $('preview').append(p); p.play().catch(() => {}); } avText();
 }
