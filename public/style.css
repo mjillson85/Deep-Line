@@ -275,3 +275,5 @@ body.pano #turn>button:not(.go){flex:1.25 1 0!important}body.pano #log{flex:.6 1
 @media(max-width:1600px){body:is(.side,.pano) .many .tag .n svg{display:none}}
 @media(max-width:819px){#turn{padding:5px 7px!important}#turn>button{padding:3px 9px}}
 @media(max-height:500px) and (min-width:700px){body.side #plates .tag span{white-space:nowrap!important}body.side #plates .tag .n svg{display:inline;width:11px;height:11px}body.side #plates .tag .n+.n{margin-left:6px}}
+@media(max-width:819px){.plate .tag span{display:block;clear:both}}
+@media(min-width:1601px){body:is(.side,.pano) .many .plate .tag .n{gap:4px}body:is(.side,.pano) .many .plate .tag .n svg{width:14px;height:14px}body:is(.side,.pano) .many .plate{grid-template-columns:56% minmax(0,1fr)}body:is(.side,.pano) .many .plate .tag{padding-left:9px}}
