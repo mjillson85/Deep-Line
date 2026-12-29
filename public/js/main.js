@@ -119,7 +119,7 @@ function tell(e) {
   if (e.type === 'aiming' && !me) say(`${p.name} is in last place and gets to send trouble after somebody.`, '', 4500);
   if (e.type === 'trouble') { const t = TROUBLE[e.kind], from = e.by === v.you?.seat ? 'You' : v.players[e.by]?.name, it = t.a.toLowerCase(); sound(e.kind, { far: !me }); say(me ? `${from} sent ${it} after your ${leg(e.route)} cable. Protect it on your next turn, or mend it later.` : `${from} sent ${it} after ${p.name}'s ${leg(e.route)} cable.`, me ? 'bad' : e.by === v.you?.seat ? 'good' : '', 5500); }
   if (e.type === 'strike' && board.show) sound(e.kind, { far: !me });
-  if (e.type === 'strike') setTimeout(() => { sound('cut', { far: !me }); say(`${TROUBLE[e.kind].a} ${TROUBLE[e.kind].hit} ${me ? 'your' : p.name + "'s"} ${leg(e.route)} cable.${me ? ' It carries nothing until you mend it.' : ''}`, me ? 'bad' : '', 5500); }, board.show ? board.show.hit * 1000 : 0);
+  if (e.type === 'strike') setTimeout(() => { sound('cut', { far: !me }); say(`${TROUBLE[e.kind].a} ${TROUBLE[e.kind].hit} ${me ? 'your' : p.name + (p.name.endsWith('s') ? "'" : "'s")} ${leg(e.route)} cable.${me ? ' It carries nothing until you mend it.' : ''}`, me ? 'bad' : '', 5500); }, board.show ? board.show.hit * 1000 : 0);
   if (e.type === 'defend' || e.type === 'repair') sound(e.type === 'defend' ? 'guard' : 'mend', { far: !me });
   if (e.type === 'defend') say(`${me ? 'You' : p.name} drove off the ${TROUBLE[e.kind]?.name || 'trouble'}.`, me ? 'good' : ''); if (e.type === 'repair') say(`${me ? 'You' : p.name} mended ${leg(e.route)}.`, me ? 'good' : '');
   if (e.type === 'offer' && !me) say(`${p.name} is reading new contracts.`);
@@ -200,6 +200,8 @@ function people() { // who gets a portrait: the players, or whoever is seated wh
   if (v) return v.players.map((p) => ({ pid: p.id, seat: p.seat, name: p.name, face: p.face, me: p.seat === v.you?.seat, p }));
   return (ses?.room?.members || []).filter((m) => m.seated).slice(0, 5).map((m, i) => ({ pid: m.pid, seat: i, name: m.name, face: m.face, me: m.pid === ses.pid }));
 }
+// small signs on the player cards: a drum of cable (how much is left) and joined ports (longest line)
+const SPOOL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h3v18H4zM17 3h3v18h-3zM8 6h8v2.6H8zM8 10.7h8v2.6H8zM8 15.4h8V18H8z"/></svg>', LINE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15.5a3 3 0 1 0 2.4 1.2l3-4a3 3 0 0 0 3.2 0l1.1-.1 2-2.900a3 3 0 1 0-1.900-1.300l-1.700 2.500a3 3 0 0 0-4.300 2.600 3 3 0 0 0 .3 1.300l-2.800 3.700A3 3 0 0 0 5 15.500z"/></svg>';
 function plates() {
   if (ses?.demo) return; const list = people(), box = $('plates'), key = JSON.stringify([!!ses?.online, list.map((x) => [x.pid, x.me, x.face])]);
   document.body.classList.toggle('online', !!ses?.online);
@@ -211,7 +213,7 @@ function plates() {
   for (const x of list) {
     const el = box.querySelector(`[data-pid="${CSS.escape(x.pid)}"]`), m = ses?.room?.members.find((k) => k.pid === x.pid), off = ses?.online && m && !m.connected, on = v?.phase === 'play' && v.turn === x.seat;
     el.classList.toggle('on', on); el.classList.toggle('off', !!off);
-    el.querySelector('strong').textContent = x.p ? scores()[x.seat] : ''; el.querySelector('b').textContent = x.me ? 'You' : x.name; el.querySelector('span').textContent = off ? 'reconnecting' : x.p ? `${x.p.cables} cable left${x.p.line ? `, line ${x.p.line}` : ''}` : 'ready';
+    el.querySelector('strong').textContent = x.p ? scores()[x.seat] : ''; el.querySelector('b').textContent = x.me ? 'You' : x.name; el.querySelector('span').innerHTML = off ? 'reconnecting' : x.p ? `<i class="n" title="Cable left">${SPOOL}${x.p.cables}<u>cable</u></i><i class="n" title="Longest line">${LINE}${x.p.line || 0}<u>line</u></i>` : 'ready'; el.querySelector('.tag').setAttribute('aria-label', `${x.me ? 'You' : x.name}${x.p ? `: ${plural(scores()[x.seat], 'point')}, ${x.p.cables} cable left, longest line ${x.p.line || 0}` : ''}`);
     const top = v ? Math.max(...v.players.map((q) => q.line || 0)) : 0; el.classList.toggle('longest', !!top && x.p?.line === top); el.classList.toggle('low', v?.phase === 'play' && x.p?.cables <= 7);
     if (on && box.scrollWidth > box.clientWidth + 4) box.scrollLeft = el.offsetLeft - box.offsetLeft - 40;
   }

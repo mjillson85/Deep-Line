@@ -82,7 +82,7 @@ fieldset label{flex:1;position:relative}fieldset input{position:absolute;inset:0
 #log{display:none}.opts{display:grid;gap:8px}.opts span{background:#e4d3a2}.opts fieldset input:checked+span{background:var(--ink);color:var(--cream)}#start{gap:10px}
 #alerts{display:flex;gap:6px;flex-wrap:wrap}#alerts:empty{display:none}#alerts button{display:flex;align-items:center;gap:7px;min-height:44px;padding:4px 12px;border-radius:12px;background:#c3212b;color:#fff;font-size:14px;line-height:1.2;text-align:left}#alerts svg{width:20px;fill:currentColor;fill-rule:evenodd;stroke:none;flex:none}
 /* PC: the table fills the window and the players sit down the left side */
-body:is(.side,.pano){--col:clamp(132px,13vw,210px);
+body:is(.side,.pano){--col:clamp(150px,13.4vw,236px);
  #sea{position:fixed;inset:0}
  #top{position:fixed;left:12px;top:12px;bottom:12px;width:var(--col);flex-direction:column;background:none;padding:0;pointer-events:none}#top>*{pointer-events:auto}
  #plates{flex-direction:column;overflow-y:auto;overflow-x:hidden;gap:10px;flex:0 1 auto}.plate{flex:0 0 auto;max-width:none;width:100%;box-shadow:0 6px 18px #0008}.face{display:block}.tag{font-size:15px}.tag strong{font-size:24px}
@@ -243,3 +243,35 @@ body.open #coach{display:none}
 #sheet{scrollbar-width:thin;scrollbar-color:#a8935c #0000}
 body.side #tools{left:68px;right:auto;top:12px;bottom:auto}
 .dev.vol{margin:2px 0;gap:0}.vol input{height:36px}#sheet .opt{gap:3px}.home #sheet{max-height:92%}
+
+/* ---------- the ship's fittings: leather panels in brass frames, brass buttons ---------- */
+:root{--brass:linear-gradient(150deg,#f6dd9a,#c9973a 28%,#8a6220 58%,#d9ac4b 82%,#7a5418);--leather:radial-gradient(120% 140% at 18% 0,#1d3b66,#12274a 48%,#0b1a32)}
+#own,#draw,#turn,#recap{border:3px solid transparent!important;background:var(--leather) padding-box,var(--brass) border-box!important;box-shadow:inset 0 0 0 1px #f8ecc92e,inset 0 0 22px #0006,0 8px 22px #0008}
+#draw.on{background:var(--leather) padding-box,linear-gradient(#ff8a6e,#ff5a3c) border-box!important;box-shadow:inset 0 0 0 1px #f8ecc92e,0 0 0 2px #ff6a4d,0 0 16px 2px #ff6a4d80!important}
+#menu,#whole,#talk,#turn>button:not(.go){background:linear-gradient(#f0d48c,#c9a45c 46%,#a07a34);color:#1c1204;border:1px solid #2a1a06;border-radius:9px;box-shadow:inset 0 1.5px 0 #fff3cf,inset 0 -2px 0 #6d4a1299,0 3px 7px #0008;text-shadow:0 1px 0 #ffeebb99}
+#menu svg,#whole svg,#talk svg{stroke:#1c1204}
+@media(hover:hover){#menu:hover,#whole:hover,#talk:hover,#turn>button:not(.go):hover{background:linear-gradient(#ffe9ac,#d9b56b 46%,#b08a40)}}
+#menu:active,#whole:active,#talk:active,#turn>button:active{transform:translateY(1px);box-shadow:inset 0 2px 4px #0006}
+#omen span{background:var(--leather) padding-box,var(--brass) border-box;border:2px solid transparent;border-radius:9px}
+/* player cards: portrait, score, two counts, and the name across the bottom in their color */
+.plate .tag .n{display:inline-flex;align-items:center;gap:3px;font-style:normal;color:var(--cream);font-weight:600;font-variant-numeric:tabular-nums}.plate .tag .n+.n{margin-left:8px}.plate .tag .n svg{width:13px;height:13px;fill:var(--dim);stroke:none;flex:none}.low .tag .n:first-child{color:#ff9c86}.low .tag .n:first-child svg{fill:#ff9c86}
+@media(min-width:820px) and (min-height:501px){
+ body:is(.side,.pano){
+  .plate{padding-bottom:28px;border:0;background:var(--leather);box-shadow:inset 0 0 0 1px #f8ecc926,0 6px 18px #0009;border-radius:12px}
+  .plate .face{border-width:3px;border-radius:12px 12px 0 0}
+  .plate .tag b{position:absolute;left:0;right:0;bottom:0;height:28px;border:0;padding:0 9px;background:var(--c);color:#101a28;font-size:clamp(12px,.86vw,15.5px);font-weight:600;line-height:28px;letter-spacing:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:inset 0 1px 0 #fff8}
+  .longest .tag b::after{background:#101a28;margin-left:7px;width:14px}
+  .plate .tag{padding:5px 9px 6px;font-size:15px;display:flex;align-items:center;justify-content:space-between}.plate .tag strong{order:-1;float:none;font-size:26px;line-height:1}
+  .many .plate{grid-template-columns:58% minmax(0,1fr)}
+  .many .plate .face{border-radius:12px 0 0 0;height:min(8.4vw,126px,calc((100vh - 80px)/var(--n) - 42px))}
+  .many .plate .tag{display:grid;gap:7px;align-content:center;padding:4px 4px 4px 11px}.many .plate .tag strong{font-size:clamp(20px,1.9vw,34px)!important}
+  .many .plate .tag span{display:grid!important;gap:5px;font-size:clamp(12px,.86vw,15.5px)}.many .plate .tag .n+.n{margin-left:0}.many .plate .tag .n{gap:6px}.many .plate .tag .n svg{width:16px;height:16px}
+  .many .plate .mine{width:58%;bottom:28px}
+ }}
+.plate .tag .n u{text-decoration:none;font-weight:400;color:var(--dim)}.plate .tag .n svg{fill:#e2b65a}@media(max-width:819px),(max-height:500px){.plate .tag .n u{display:none}}
+@media(min-width:820px) and (min-height:501px){body:is(.side,.pano) #plates:not(.many) .tag .n svg{display:none}body:is(.side,.pano) #plates:not(.many) .tag{font-size:13.5px}body:is(.side,.pano) .plate .tag b{font-size:clamp(13px,.86vw,15.5px)}}
+#turn>button{min-width:0}body.pano #turn>button:not(.go){padding:4px 5px;flex:1 1 auto}body.pano #log{flex:0 1 auto!important;padding:4px 12px!important}@media(max-width:1500px){body.pano #turn>button{font-size:12px;letter-spacing:-.01em}}
+body.pano #turn>button:not(.go){flex:1.25 1 0!important}body.pano #log{flex:.6 1 0!important;padding:4px 4px!important}
+@media(max-width:1600px){body:is(.side,.pano) .many .tag .n svg{display:none}}
+@media(max-width:819px){#turn{padding:5px 7px!important}#turn>button{padding:3px 9px}}
+@media(max-height:500px) and (min-width:700px){body.side #plates .tag span{white-space:nowrap!important}body.side #plates .tag .n svg{display:inline;width:11px;height:11px}body.side #plates .tag .n+.n{margin-left:6px}}
