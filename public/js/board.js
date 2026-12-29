@@ -33,6 +33,8 @@ function spot(n) {
   if (i < 2 * ny + nx) return { x: x0 + w, z: z0 + h * (i - ny - nx) / ny, side: 0, corner: i === ny + nx };
   return { x: x0 + w * (1 - (i - 2 * ny - nx) / nx), z: z0 + h, side: 1, corner: i === 2 * ny + nx };
 }
+// The same line, run in whichever direction puts the lit edge of its sections toward the top left.
+function lit(L) { const a = L.at(0), b = L.at(1), x = b.x - a.x, z = b.z - a.z; return x < -.35 * Math.abs(z) || (Math.abs(x) <= .35 * Math.abs(z) && z > 0) ? { at: (t) => L.at(1 - t), dir: (t) => L.dir(1 - t).clone().multiplyScalar(-1) } : L; }
 function strip(L, parts, half, y, step = 6) {
   const pos = [], uv = [], idx = [];
   for (const [t0, t1] of parts) for (let i = 0; i <= step; i++) { const u = i / step, t = t0 + (t1 - t0) * u, p = L.at(t), d = L.dir(t); for (const s of [-1, 1]) { pos.push(p.x - d.z * s * half, y, p.z + d.x * s * half); uv.push(u, s < 0 ? 1 : 0); } if (i < step) { const a = pos.length / 3 - 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
@@ -69,46 +71,51 @@ function seaTexture() {
   return painted('sea', small ? 2048 : WRAP ? 3072 : 2048, '#1259ab', (g, S, w, h) => {
     const land = landPath(S);
     // chart lines
-    g.strokeStyle = 'rgba(255,255,255,.075)'; g.lineWidth = 2; const step = S * (WRAP ? 1.92 : 1.72); g.beginPath(); for (let x = step / 2; x < w; x += step) { g.moveTo(x, 0); g.lineTo(x, h); } for (let y = step / 2; y < h; y += step) { g.moveTo(0, y); g.lineTo(w, y); } g.stroke();
+    { const q = g.createRadialGradient(w * .45, h * .5, h * .2, w * .5, h * .5, w * .62); q.addColorStop(0, 'rgba(14,47,82,.05)'); q.addColorStop(1, 'rgba(10,34,64,.42)'); g.fillStyle = q; g.fillRect(0, 0, w, h); }
+    g.strokeStyle = 'rgba(255,255,255,.1)'; g.lineWidth = 2; g.setLineDash([10, 12]); const step = S * (WRAP ? 1.92 : 1.72); g.beginPath(); for (let x = step / 2; x < w; x += step) { g.moveTo(x, 0); g.lineTo(x, h); } for (let y = step / 2; y < h; y += step) { g.moveTo(0, y); g.lineTo(w, y); } g.stroke(); g.setLineDash([]);
     g.save(); g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineCap = g.lineJoin = 'round'; for (const [k, x, z, m] of INK) { g.save(); g.translate((x - BOUNDS.x0) * S, (z - BOUNDS.z0) * S); const q = S * .0105 * m; g.scale(q, q); g.lineWidth = 2.4; g.stroke(new Path2D(INKS[k])); g.restore(); } g.restore();
     g.lineJoin = 'round';
     // a pale wash of shallows, then an inked shoreline
-    for (let i = 10; i > 0; i--) { g.strokeStyle = 'rgba(190,228,226,.075)'; g.lineWidth = i * (WRAP ? .03 : .046) * S; g.stroke(land); }
-    g.strokeStyle = '#22384a'; g.lineWidth = (WRAP ? .032 : .042) * S; g.stroke(land);
+    const u = WRAP ? 1 : 1.4; for (let i = 14; i > 0; i--) { g.strokeStyle = 'rgba(95,190,188,.06)'; g.lineWidth = i * .034 * u * S; g.stroke(land); }
+    for (const [d, a] of [[.21, .2], [.33, .1]]) { g.strokeStyle = `rgba(226,246,240,${a + .035})`; g.lineWidth = (d + .022) * u * S; g.stroke(land); g.strokeStyle = 'rgba(70,150,160,.3)'; g.lineWidth = d * u * S; g.stroke(land); } // two thin lines of surf, like an old chart
+    g.strokeStyle = 'rgba(224,244,236,.55)'; g.lineWidth = .085 * u * S; g.stroke(land); g.strokeStyle = 'rgba(38,66,72,.85)'; g.lineWidth = .03 * u * S; g.stroke(land);
   });
 }
 // Landmarks look like die-cut pieces: the picture with a cream edge and a soft shadow.
-function sticker(im) {
-  const edge = 4; // fine painted detail drowns under a wide one
-  const cut = canvas(512, 512, (g) => { for (let i = 0; i < 20; i++) g.drawImage(im, 16 + Math.cos(i * Math.PI / 10) * edge, 16 + Math.sin(i * Math.PI / 10) * edge, 480, 480); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff8e4'; g.fillRect(0, 0, 512, 512); });
-  return tex(canvas(512, 512, (g) => { g.shadowColor = 'rgba(20,14,4,.55)'; g.shadowBlur = 12; g.shadowOffsetX = 5; g.shadowOffsetY = 7; g.drawImage(cut, 0, 0); g.shadowColor = 'transparent'; g.filter = 'contrast(1.15) saturate(1.2)'; for (const _ of [1, 2]) g.drawImage(im, 16, 16, 480, 480); }));
+function sticker(im) { // painted onto the map: a soft shadow on the ground, warm ink, a thin dark edge, no white cut-out line
+  const edge = canvas(512, 512, (g) => { for (let i = 0; i < 16; i++) g.drawImage(im, 16 + Math.cos(i * Math.PI / 8) * 2.4, 16 + Math.sin(i * Math.PI / 8) * 2.4, 480, 480); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#33220f'; g.fillRect(0, 0, 512, 512); });
+  return tex(canvas(512, 512, (g) => { g.save(); g.filter = 'blur(9px)'; g.globalAlpha = .5; g.drawImage(edge, 11, 14); g.restore(); g.globalAlpha = .8; g.drawImage(edge, 0, 0); g.globalAlpha = 1; g.filter = 'sepia(.14) saturate(1.12) contrast(1.1)'; for (const _ of [1, 2]) g.drawImage(im, 16, 16, 480, 480); }));
 }
 const glowTex = () => tex(canvas(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.25, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }));
 
 // Empty routes: bold sections of the card's color on one dark line. Not payable yet = same hue, a little deeper.
-const ROUTE_INK = { R: '#ff3b30', O: '#ff9500', Y: '#ffd60a', G: '#34d058', B: '#3da5ff', V: '#b36bff', K: '#1c1f26', W: '#ffffff', '*': '#9fabb9' };
+const ROUTE_INK = { R: '#ff3b30', O: '#ff9500', Y: '#ffd60a', G: '#34d058', B: '#3da5ff', V: '#b36bff', K: '#3a4356', W: '#ffffff', '*': '#a9b4c4' };
 function slotTexture(c, bright) {
-  const ink = new THREE.Color(ROUTE_INK[c]), dark = '#08101e'; if (!bright) ink.lerp(new THREE.Color(dark), c === 'K' ? 0 : .1);
+  const ink = new THREE.Color(ROUTE_INK[c]), dark = '#0a1a2b'; if (!bright) ink.lerp(new THREE.Color(dark), c === 'K' ? 0 : .1); const hex = '#' + ink.getHexString();
   return tex(canvas(192, 72, (g) => {
-    g.beginPath(); g.roundRect(1, 1, 190, 70, 14); g.fillStyle = c === 'K' ? '#ffffff' : dark; g.fill();
-    g.beginPath(); g.roundRect(7, 7, 178, 58, 9); g.fillStyle = '#' + ink.getHexString(); g.fill();
-    if (c !== '*') { g.translate(96 - 27, 36 - 24); g.scale(2.25, 2); g.fillStyle = 'YWO'.includes(c) ? dark : '#fff'; g.fill(new Path2D(CARD[c].path), 'evenodd'); }
+    g.beginPath(); g.roundRect(3, 5, 186, 62, 9); g.fillStyle = hex; g.fill(); g.save(); g.clip();
+    const q = g.createLinearGradient(0, 5, 0, 67); q.addColorStop(0, 'rgba(255,255,255,.42)'); q.addColorStop(.16, 'rgba(255,255,255,.12)'); q.addColorStop(.5, 'rgba(255,255,255,0)'); q.addColorStop(.84, 'rgba(0,0,0,.1)'); q.addColorStop(1, 'rgba(0,0,0,.34)'); g.fillStyle = q; g.fillRect(0, 0, 192, 72); g.restore();
+    if (c === 'K') { g.beginPath(); g.roundRect(7, 9, 178, 54, 7); g.strokeStyle = '#e8dfc8'; g.lineWidth = 4.5; g.stroke(); }
+    if (c !== '*') { g.translate(96 - 27, 36 - 24); g.scale(2.25, 2); const p = new Path2D(CARD[c].path); g.fillStyle = 'YWO'.includes(c) ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.35)'; g.translate(0, .8); g.fill(p, 'evenodd'); g.translate(0, -.8); g.fillStyle = 'YWO'.includes(c) ? dark : c === 'K' ? '#f4ecd6' : '#fff'; g.fill(p, 'evenodd'); }
   }));
 }
 const plain = (hex) => tex(canvas(4, 4, (g) => { g.fillStyle = hex; g.fillRect(0, 0, 4, 4); }));
 
 // One cable ship stands on every section you own, the way a train car would. Shades are baked in, so the owner's color stays pure.
 const fleets = {}, afloat = {};
+const shade = {};
 function fleetGeo(seat, mine) {
   const key = seat + (mine ? 'm' : ''); if (fleets[key]) return fleets[key];
-  const hex = seat === 'cut' ? '#5b646d' : PLAYER[seat], pale = seat === 4, pos = [], col = [], c = new THREE.Color();
-  const layer = (x0, x1, half, y0, y1, top, bow = 0) => { // pointed at x1 when it has a bow
-    const q = new THREE.Shape(); q.moveTo(x0, -half); q.lineTo(x1 - bow, -half); if (bow) { q.quadraticCurveTo(x1 - bow * .3, -half * .8, x1, 0); q.quadraticCurveTo(x1 - bow * .3, half * .8, x1 - bow, half); } else q.lineTo(x1, half); q.lineTo(x0, half); q.closePath();
-    const g = new THREE.ExtrudeGeometry(q, { depth: y1 - y0, bevelEnabled: false, curveSegments: 5 }).rotateX(-Math.PI / 2).translate(0, y0, 0), p = g.attributes.position, n = g.attributes.normal;
-    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); c.set(top); if (n.getY(i) < .5) c.multiplyScalar(.5); col.push(c.r, c.g, c.b); } g.dispose();
+  const hex = seat === 'cut' ? '#6a747d' : PLAYER[seat], pale = seat === 4, pos = [], col = [], c = new THREE.Color(), white = new THREE.Color('#fff'), mix = (h, k) => '#' + new THREE.Color(h).multiplyScalar(k).getHexString(), lite = (h, k) => '#' + new THREE.Color(h).lerp(white, k).getHexString();
+  const layer = (x0, x1, half, y0, y1, top, bow = 0, z = 0) => { // pointed at x1 when it has a bow
+    const q = new THREE.Shape(); q.moveTo(x0 + .03, z - half); q.lineTo(x1 - bow, z - half); if (bow) { q.quadraticCurveTo(x1 - bow * .3, z - half * .85, x1, z); q.quadraticCurveTo(x1 - bow * .3, z + half * .85, x1 - bow, z + half); } else q.lineTo(x1, z + half); q.lineTo(x0 + .03, z + half); q.quadraticCurveTo(x0, z, x0 + .03, z - half); q.closePath();
+    const g = new THREE.ExtrudeGeometry(q, { depth: y1 - y0, bevelEnabled: false, curveSegments: 6 }).rotateX(-Math.PI / 2).translate(0, y0, 0), p = g.attributes.position, n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); c.set(top); if (n.getY(i) < .5) c.multiplyScalar(.55); col.push(c.r, c.g, c.b); } g.dispose();
   };
-  layer(-.5, .55, .13, 0, .04, CASING, .38); layer(-.48, .52, .115, .03, .07, mine ? (pale ? '#ffc21a' : '#ffffff') : CASING, .36); layer(-.45, .475, .092, .06, .2, hex, .33);
-  layer(-.34, -.2, .062, .19, .25, CASING); if (pale) layer(.2, .25, .07, .19, .21, CASING); layer(-.06, .12, .055, .19, .3, pale ? '#7e95aa' : '#fff8e6');
+  const rim = mine ? (pale ? '#ffc21a' : '#ffffff') : mix(hex, pale ? .5 : .42);
+  layer(-.5, .53, .152, 0, .05, mix(hex, .2), .36); layer(-.485, .505, .138, .04, .09, rim, .35); layer(-.455, .465, .114, .08, .2, hex, .33);
+  for (const z of [-.084, .084]) layer(-.42, .3, .016, .19, .206, lite(hex, .42), .12, z); // bright rails
+  layer(-.36, -.2, .07, .19, .25, mix(hex, .34)); layer(-.09, .13, .07, .19, .24, pale ? '#5d7286' : mix(hex, .45)); layer(-.07, .11, .056, .23, .31, pale ? '#8da2b5' : '#fffaf0'); layer(-.045, .085, .012, .3, .312, pale ? '#c7d4df' : '#cfd9e2', 0, .03);
   const g = fleets[key] = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
 }
 function shipModel(hex) {
@@ -159,7 +166,7 @@ export class Board {
     this.table(S, flat);
     const ripple = tex(canvas(256, 256, (g) => { g.strokeStyle = 'rgba(220,242,255,.95)'; g.lineWidth = 2.6; g.lineCap = 'round'; for (let i = 0; i < 26; i++) { const x = (i * 97) % 256, y = (i * 61) % 256, w = 14 + (i * 13) % 26; for (const ox of [0, -256]) { g.beginPath(); g.moveTo(x + ox, y); g.quadraticCurveTo(x + ox + w / 4, y - 8, x + ox + w / 2, y); g.quadraticCurveTo(x + ox + w * .75, y - 8, x + ox + w, y); g.stroke(); } } }));
     ripple.wrapS = ripple.wrapT = THREE.RepeatWrapping; ripple.repeat.set(Math.round(W / 2.1), Math.round(H / 2.1)); this.ripple = ripple;
-    const rp = new THREE.Mesh(flat(W, H), new THREE.MeshBasicMaterial({ map: ripple, transparent: true, opacity: .055, depthWrite: false })); rp.position.set(CX, .012, CZ); S.add(rp);
+    const rp = new THREE.Mesh(flat(W, H), new THREE.MeshBasicMaterial({ map: ripple, transparent: true, opacity: .085, depthWrite: false })); rp.position.set(CX, .012, CZ); S.add(rp);
     const landMap = landTexture(), landTop = new THREE.MeshStandardMaterial({ map: landMap, roughness: .95 }), grass = new THREE.MeshStandardMaterial({ color: '#7fae5c', roughness: .95 }), sand = new THREE.MeshStandardMaterial({ color: '#efdcaa', roughness: 1 }), landSide = new THREE.MeshStandardMaterial({ color: '#d9bd84', roughness: 1 });
     landMap.repeat.set(1 / W, 1 / H); landMap.offset.set(-BOUNDS.x0 / W, BOUNDS.z1 / H);
     for (const p of LAND) {
@@ -170,27 +177,38 @@ export class Board {
     // route slots: one curved mesh per route
     const mats = { dull: {}, bright: {} }; this.slotMats = []; for (const k in mats) for (const c of Object.keys(CARD)) this.slotMats.push(mats[k][c] = new THREE.MeshBasicMaterial({ map: slotTexture(c, k === 'bright'), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
     const bed = (hex, clip) => { const m = new THREE.MeshBasicMaterial({ map: plain(hex), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, clippingPlanes: clip ? this.clip : null }); this.slotMats.push(m); return m; };
-    const beds = [false, true].map((clip) => ({ rim: [bed('#8fa6bb', clip), bed('#ffffff', clip)], line: bed('#08101e', clip) }));
+    const edge = (clip, hex, a, glow) => { const m = bed(hex, clip); m.map = tex(canvas(4, 128, (g) => { const at = (h) => .5 - h / .4, q = g.createLinearGradient(0, 0, 0, 128), rgb = new THREE.Color(hex).getStyle().replace('rgb(', '').replace(')', ''), c = (o) => `rgba(${rgb},${o})`; for (const [t, o] of [[0, 0], [at(.172), glow], [at(.169), a], [1 - at(.169), a], [1 - at(.172), glow], [1, 0]]) q.addColorStop(t, c(o)); g.fillStyle = q; g.fillRect(0, 0, 4, 128); })); return m; };
+    const beds = [false, true].map((clip) => ({ rim: [edge(clip, '#7d97ab', 0, 0), edge(clip, '#fff3d0', 1, .75)], line: bed('#0a1a2b', clip) }));
     this.slot = ROUTES.map((r) => {
       const pair = [mats.dull[r.color], mats.bright[r.color]].map((q) => { if (!r.over) return q; q = q.clone(); q.clippingPlanes = this.clip; this.slotMats.push(q); return q; }), mat = pair[0];
-      const m = new THREE.Mesh(strip(LINES[r.id], Array.from({ length: r.len }, (_, i) => [(i + .04) / r.len, (i + .96) / r.len]), .098, SLOT_Y), mat); m.renderOrder = 3; m.userData.kind = 'slot';
-      const under = beds[r.over ? 1 : 0], full = Array.from({ length: r.len }, (_, i) => [i / r.len, (i + 1) / r.len]), rim = new THREE.Mesh(strip(LINES[r.id], full, .143, SLOT_Y - .008), under.rim[0]), line = new THREE.Mesh(strip(LINES[r.id], full, .125, SLOT_Y - .004), under.line); rim.renderOrder = 1; line.renderOrder = 2; rim.userData.kind = 'rim';
+      const m = new THREE.Mesh(strip(lit(LINES[r.id]), Array.from({ length: r.len }, (_, i) => { const e = Math.min(.09, .028 / (LINES[r.id].L / r.len)); return [(i + e) / r.len, (i + 1 - e) / r.len]; }), .104, SLOT_Y), mat); m.renderOrder = 3; m.userData.kind = 'slot';
+      const under = beds[r.over ? 1 : 0], full = Array.from({ length: r.len }, (_, i) => [i / r.len, (i + 1) / r.len]), rim = new THREE.Mesh(strip(LINES[r.id], full, .2, SLOT_Y - .008), under.rim[0]), line = new THREE.Mesh(strip(LINES[r.id], full, .125, SLOT_Y - .004), under.line); rim.renderOrder = 1; line.renderOrder = 2; rim.userData.kind = 'rim';
       const g = new THREE.Group(); g.add(...this.copies(r, m), ...this.copies(r, rim), ...this.copies(r, line)); g.userData = { slot: pair, rim: under.rim }; S.add(g); return g; });
+    { // one soft shadow under every route, so they lie on the paper instead of floating
+      const soft = tex(canvas(8, 64, (g) => { const q = g.createLinearGradient(0, 0, 0, 64); q.addColorStop(0, 'rgba(3,12,22,0)'); q.addColorStop(.3, 'rgba(3,12,22,.8)'); q.addColorStop(.7, 'rgba(3,12,22,.8)'); q.addColorStop(1, 'rgba(3,12,22,0)'); g.fillStyle = q; g.fillRect(0, 0, 8, 64); }));
+      const all = ROUTES.map((r) => strip(LINES[r.id], [[0, 1]], .225, .1, r.len * 6)), pos = [], uv = [], idx = []; for (const g of all) { const at = pos.length / 3; pos.push(...g.attributes.position.array); uv.push(...g.attributes.uv.array); for (const k of g.index.array) idx.push(k + at); g.dispose(); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); m.position.set(.035, 0, .055); m.renderOrder = .5; S.add(m);
+    }
+    { // lamp and age on the paper: brighter toward the lamp, darker in the corners. Pieces stand above it.
+      const light = tex(canvas(1024, 512, (g) => { let q = g.createRadialGradient(360, 150, 40, 420, 210, 760); q.addColorStop(0, 'rgba(255,236,196,.13)'); q.addColorStop(.45, 'rgba(255,236,196,0)'); g.fillStyle = q; g.fillRect(0, 0, 1024, 512); g.save(); g.scale(1, .5); q = g.createRadialGradient(512, 512, 430, 512, 512, 760); q.addColorStop(0, 'rgba(6,16,30,0)'); q.addColorStop(1, 'rgba(6,16,30,.5)'); g.fillStyle = q; g.fillRect(0, 0, 1024, 1024); g.restore(); }));
+      const m = new THREE.Mesh(flat(W, H), new THREE.MeshBasicMaterial({ map: light, transparent: true, depthWrite: false, toneMapped: false })); m.position.set(CX, .155, CZ); m.renderOrder = 3.5; S.add(m);
+    }
     // landmarks: flat pictures lying just above the land, under the cables
     for (const [k, x, z, q] of [...SIGHTS].sort((a, b) => a[2] - b[2])) {
       const im = new Image(), m = new THREE.Mesh(flat(q * 1.06, q * 1.06), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); m.visible = false; m.position.set(x, .07, z); S.add(m);
       im.onload = () => { if (this.scene !== S) return; m.material.map = sticker(im); m.material.needsUpdate = true; m.visible = true; }; im.src = pictureURL(k);
     }
     this.paintPlaces();
-    const isle = new THREE.CylinderGeometry(.2, .23, .1, 11);
-    for (const c of CITIES) if (c.isle) { for (const [k, y, mat] of [[1.14, .035, sand], [.94, .055, grass]]) { const m = new THREE.Mesh(isle, mat); m.position.set(c.x + .03, y, c.z - .02); m.scale.set(k, 1, k * .8); m.castShadow = m.receiveShadow = true; S.add(m); } }
+    const isle = new THREE.CylinderGeometry(.2, .22, .1, 36), foam = new THREE.MeshBasicMaterial({ color: '#dff3ec', transparent: true, opacity: .2, depthWrite: false, toneMapped: false });
+    for (const c of CITIES) if (c.isle) { const m = new THREE.Mesh(new THREE.CircleGeometry(.25, 40).rotateX(-Math.PI / 2), foam); m.position.set(c.x + .02, .02, c.z); S.add(m); }
+    for (const c of CITIES) if (c.isle) { for (const [k, y, mat] of [[1.12, .035, sand], [.86, .055, grass]]) { const m = new THREE.Mesh(isle, mat); m.position.set(c.x + .03, y, c.z - .02); m.scale.set(k, 1, k * .8); m.castShadow = m.receiveShadow = true; S.add(m); } }
 
     // cities
     const gt = this.glow = glowTex(); this.city = {};
-    const base = new THREE.CylinderGeometry(.115, .13, .06, 24), cap = new THREE.CylinderGeometry(.075, .085, .06, 24), dark = new THREE.MeshStandardMaterial({ color: '#0c2238' });
+    const base = new THREE.CylinderGeometry(.15, .155, .05, 36), ring = new THREE.CylinderGeometry(.118, .128, .05, 36), cap = new THREE.CylinderGeometry(.078, .084, .05, 32), dark = new THREE.MeshBasicMaterial({ color: '#0a1a2b', toneMapped: false }), brass = new THREE.MeshStandardMaterial({ color: '#d8a640', roughness: .45, emissive: '#7a5210', emissiveIntensity: .6 });
     for (const c of CITIES) {
       const a = new THREE.Mesh(base, dark), b = new THREE.Mesh(cap, new THREE.MeshStandardMaterial({ color: '#fff6df', emissive: '#fff6df', emissiveIntensity: .25 }));
-      a.position.set(c.x, .16, c.z); b.position.set(c.x, .21, c.z); a.castShadow = true; S.add(a, b); this.city[c.id] = { cap: b, label: this.label(c) };
+      const o = new THREE.Mesh(ring, brass); a.position.set(c.x, .165, c.z); o.position.set(c.x, .2, c.z); b.position.set(c.x, .23, c.z); a.castShadow = true; S.add(a, o, b); this.city[c.id] = { cap: b, label: this.label(c) };
     }
     this.marks = new THREE.Group(); S.add(this.marks);
     this.badges = new THREE.Group(); S.add(this.badges); this.renderer.shadowMap.needsUpdate = true; this.resize();
@@ -199,8 +217,8 @@ export class Board {
   paintPlaces() { // names painted on the chart
     if (this.places) { this.scene.remove(this.places); this.places.children.forEach((m) => m.material.map.dispose()); } const G = this.places = new THREE.Group(); this.scene.add(G);
     for (const p of PLACES) {
-      const cv = canvas(1200, 120, (g) => { g.font = p.sea ? 'italic 400 74px Jost, sans-serif' : '600 66px Jost, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; if ('letterSpacing' in g) g.letterSpacing = p.sea ? '8px' : '10px'; const t = p.sea ? p.t : p.t.toUpperCase(); if (!p.sea) { g.strokeStyle = 'rgba(250,240,210,.8)'; g.lineWidth = 9; g.strokeText(t, 600, 62); } g.fillStyle = p.sea ? '#e6f3fa' : '#33260f'; g.fillText(t, 600, 62); }), q = p.sea ? (WRAP ? 1.7 : 1.35) * Math.max(p.s, .9) : (WRAP ? 1.95 : 1.5) * Math.max(p.s, .7);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2 * q, .32 * q).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(cv), transparent: true, opacity: p.sea ? .7 : .95, depthWrite: false })); m.position.set(p.x, p.sea ? .02 : .066, p.z); G.add(m);
+      const cv = canvas(1200, 120, (g) => { g.font = p.sea ? 'italic 400 74px Jost, sans-serif' : '600 66px Jost, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; if ('letterSpacing' in g) g.letterSpacing = p.sea ? '8px' : '10px'; const t = p.sea ? p.t : p.t.toUpperCase(); if (!p.sea) { g.strokeStyle = 'rgba(250,240,210,.8)'; g.lineWidth = 9; g.strokeText(t, 600, 62); } g.fillStyle = p.sea ? '#d6e7f0' : '#33260f'; g.fillText(t, 600, 62); }), q = p.sea ? (WRAP ? 1.7 : 1.35) * Math.max(p.s, .9) : (WRAP ? 1.95 : 1.5) * Math.max(p.s, .56);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2 * q, .32 * q).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(cv), transparent: true, opacity: p.sea ? .46 : .95, depthWrite: false })); m.position.set(p.x, p.sea ? .02 : .066, p.z); G.add(m);
     }
   }
   // A route that runs off the edge is drawn twice more, one board-width to each side, and trimmed at the frame.
@@ -213,26 +231,31 @@ export class Board {
     // The painted walnut table and compass: shown once their pictures have loaded.
     const picture = (name, geo, x, y, z, o) => { const m = put(geo, paint(null, o), x, y, z); m.visible = false; new THREE.TextureLoader().load(new URL(`../img/${name}.webp`, import.meta.url).href, (t) => { if (this.scene !== S) return t.dispose(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; m.material.map = t; m.material.needsUpdate = true; m.visible = true; }); };
     const tw = Math.max(W * 1.6, H * 2.9); picture('table', flat(tw, tw * 9 / 16), CX, -.397, CZ); const cs = WRAP ? 1.15 : .95; picture('compass', flat(cs, cs), BOUNDS.x0 + W * COMPASS[0], .022, BOUNDS.z0 + H * COMPASS[1], { transparent: true, opacity: .92, depthWrite: false });
-    const fall = tex(canvas(512, 256, (g) => { g.filter = 'blur(15px)'; g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(40, 34, 432, 188); })); put(flat((W + .7) * 512 / 432, (H + .7) * 256 / 188), paint(fall, { transparent: true, depthWrite: false }), CX + .2, -.39, CZ + .26);
+    const cast = (blur, a, grow, dx, dz, y) => { const f = tex(canvas(512, 256, (g) => { g.filter = `blur(${blur}px)`; g.fillStyle = `rgba(0,0,0,${a})`; g.fillRect(56, 46, 400, 164); })); put(flat((W + grow) * 512 / 400, (H + grow) * 256 / 164), paint(f, { transparent: true, depthWrite: false }), CX + dx, y, CZ + dz); };
+    cast(22, .9, 1.5, .34, .56, -.392); cast(6, .85, 1.55, .06, .12, -.389);
     const M = MARGIN, rule = .045, solid = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: .6 });
-    put(new THREE.BoxGeometry(W + 2 * (M + rule), .3, H + 2 * (M + rule)), solid('#b88a3e'), CX, -.17, CZ);
+    const wood = .17, out = M + rule + wood, tall = .36; // a walnut frame with a lit top edge and a dark foot
+    put(new THREE.BoxGeometry(W + 2 * out, tall, H + 2 * out), new THREE.MeshBasicMaterial({ color: '#1f120a', toneMapped: false }), CX, -.2, CZ);
+    { const w2 = W + 2 * out, h2 = H + 2 * out, k = 60, m = out * k, bez = tex(canvas(Math.round(w2 * k), Math.round(h2 * k), (g) => { const w = g.canvas.width, h = g.canvas.height, side = (pts, c0, c1, x0, y0, x1, y1) => { const q = g.createLinearGradient(x0, y0, x1, y1); q.addColorStop(0, c0); q.addColorStop(1, c1); g.fillStyle = q; g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.fill(); }, t = wood * k + 2;
+        side([[0, 0], [w, 0], [w - m, m], [m, m]], '#a8713c', '#6b4122', 0, 0, 0, t); side([[0, 0], [m, m], [m, h - m], [0, h]], '#93602f', '#5f391d', 0, 0, t, 0); side([[w, 0], [w, h], [w - m, h - m], [w - m, m]], '#4a2a14', '#6b4122', w, 0, w - t, 0); side([[0, h], [m, h - m], [w - m, h - m], [w, h]], '#432512', '#6b4122', 0, h, 0, h - t);
+        g.strokeStyle = 'rgba(255,214,150,.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(1, h); g.lineTo(1, 1); g.lineTo(w, 1); g.stroke(); g.fillStyle = 'rgba(30,14,4,.1)'; for (let i = 0; i < 900; i++) g.fillRect((i * 733) % w, (i * 397) % h, 14 + i % 40, 1); })); put(flat(w2, h2), paint(bez), CX, -.016, CZ); }
     // The border is the score track: 100 spaces, clockwise from 0 in the bottom left corner.
     const px = small ? 70 : 100, w = Math.round((W + 2 * M) * px), h = Math.round((H + 2 * M) * px), track = (g) => {
-      const m = M * px, X = (x) => (x - BOUNDS.x0 + M) * px, Z = (z) => (z - BOUNDS.z0 + M) * px; g.fillStyle = '#f1e6cc'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
+      const m = M * px, X = (x) => (x - BOUNDS.x0 + M) * px, Z = (z) => (z - BOUNDS.z0 + M) * px; g.fillStyle = '#eadbb5'; g.fillRect(0, 0, w, h); for (let i = 0; i < 5200; i++) { g.fillStyle = i % 2 ? 'rgba(120,86,40,.05)' : 'rgba(255,250,232,.09)'; g.fillRect((i * 911) % w, (i * 577) % h, 3 + i % 9, 1 + i % 2); } g.textAlign = 'center'; g.textBaseline = 'middle';
       for (let i = 0; i < 100; i++) {
         const a = spot(i), b = spot(i + 1), q = spot(i - 1), side = a.side, cx = X(a.x), cy = Z(a.z), ten = i % 10 === 0, five = i % 5 === 0, len = (Math.hypot(b.x - a.x, b.z - a.z) + Math.hypot(a.x - q.x, a.z - q.z)) / 2 * px, bw = a.corner ? m : side ? len : m, bh = a.corner ? m : side ? m : len;
-        if (ten) { g.fillStyle = '#17324d'; g.fillRect(cx - bw / 2, cy - bh / 2, bw, bh); } else if (five) { g.fillStyle = '#dfcd9f'; g.fillRect(cx - bw / 2, cy - bh / 2, bw, bh); }
-        g.strokeStyle = 'rgba(23,50,77,.55)'; g.lineWidth = 1.5; g.strokeRect(cx - bw / 2, cy - bh / 2, bw, bh);
-        if (five) { g.fillStyle = ten ? '#fff3d2' : '#17324d'; g.font = `600 ${Math.round(m * (ten ? .56 : .48))}px Jost, sans-serif`; g.fillText(i, cx, cy + 1); } else { g.fillStyle = 'rgba(23,50,77,.5)'; g.beginPath(); g.arc(cx, cy, m * .07, 0, 7); g.fill(); }
+        if (five) { const q = g.createLinearGradient(cx, cy - bh / 2, cx, cy + bh / 2); q.addColorStop(0, ten ? '#20426a' : '#d9c18a'); q.addColorStop(1, ten ? '#10223d' : '#c6a96b'); g.fillStyle = q; g.fillRect(cx - bw / 2, cy - bh / 2, bw, bh); }
+        g.strokeStyle = 'rgba(140,104,52,.75)'; g.lineWidth = 1.5; g.strokeRect(cx - bw / 2, cy - bh / 2, bw, bh);
+        if (five) { g.font = `600 ${Math.round(m * .52)}px Jost, sans-serif`; g.fillStyle = ten ? 'rgba(0,0,0,.5)' : 'rgba(255,248,224,.6)'; g.fillText(i, cx, cy + 2.5); g.fillStyle = ten ? '#f3d689' : '#3b2912'; g.fillText(i, cx, cy + 1); } else { g.fillStyle = 'rgba(255,250,230,.8)'; g.beginPath(); g.arc(cx, cy + 1.2, m * .085, 0, 7); g.fill(); g.fillStyle = '#9c7a3c'; g.beginPath(); g.arc(cx, cy, m * .08, 0, 7); g.fill(); }
       }
-      g.strokeStyle = '#0e1b2e'; g.lineWidth = 3; g.strokeRect(m - 2, m - 2, w - 2 * m + 4, h - 2 * m + 4);
+      const e = px * .028; for (const [d, lw, c] of [[m - e, e * 2.2, '#8a6420'], [m - e, e * 1.3, '#d9ac4b'], [m - e * 1.3, e * .4, '#fbe7ae'], [e * .7, e * 1.6, '#b8892f'], [e * .5, e * .5, '#fbe7ae']]) { g.strokeStyle = c; g.lineWidth = lw; g.strokeRect(d, d, w - 2 * d, h - 2 * d); }
     }, sheet = canvas(w, h, track), margin = tex(sheet); this.redrawTrack = () => { track(sheet.getContext('2d')); margin.needsUpdate = true; }; put(flat(W + 2 * M, H + 2 * M), paint(margin), CX, -.012, CZ);
   }
 
   label(c) {
     const f = 32, cv = canvas(8, 8, () => {}), g = cv.getContext('2d'), font = `600 ${f}px Jost, sans-serif`; g.font = font;
     const w = Math.ceil(g.measureText(c.name).width) + 14; cv.width = w; cv.height = 46; g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    g.strokeStyle = '#04101f'; g.lineWidth = 11; g.strokeText(c.name, 7, 24); g.lineWidth = 1.2; g.strokeStyle = g.fillStyle = '#ffffff'; g.fillText(c.name, 7, 24); g.strokeText(c.name, 7, 24);
+    g.fillStyle = 'rgba(11,28,48,.62)'; g.beginPath(); g.roundRect(1, 5, g.canvas.width / (g.getTransform().a || 1) - 2, 35, 9); g.fill(); g.strokeStyle = '#0a1a2b'; g.lineWidth = 7; g.strokeText(c.name, 7, 23); g.shadowColor = 'transparent'; g.lineWidth = 1.2; g.strokeStyle = g.fillStyle = '#fff9ea'; g.fillText(c.name, 7, 23); g.strokeText(c.name, 7, 23);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(cv), sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false })); s.userData = { w, h: 46 }; s.renderOrder = 6;
     s.position.set(c.x, .2, c.z); this.scene.add(s); return s;
   }
@@ -253,7 +276,7 @@ export class Board {
     for (const c of [...CITIES].sort((a, b) => a.x - b.x)) {
       const s = this.city[c.id].label, w = s.userData.w * px, h = s.userData.h * px * .8; let best = null, low = 1e9;
       for (const [ux, uy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-        const dx = ux * (w / 2 + (uy ? -4 : 8)), dy = uy * (h / 2 + (ux ? 5 : 9)), X = c.x + dx * unit, Z = c.z - dy * unit, hw = w / 2 * unit, hh = h / 2 * unit, over = (x, z, m = 0) => Math.max(0, hw + m - Math.abs(x - X)) * Math.max(0, hh + m - Math.abs(z - Z));
+        const dx = ux * (w / 2 + (uy ? -4 : 11)), dy = uy * (h / 2 + (ux ? 5 : 9)), X = c.x + dx * unit, Z = c.z - dy * unit, hw = w / 2 * unit, hh = h / 2 * unit, over = (x, z, m = 0) => Math.max(0, hw + m - Math.abs(x - X)) * Math.max(0, hh + m - Math.abs(z - Z));
         let k = near[c.side][0] === ux && near[c.side][1] === uy ? 0 : ux && uy ? .8 : .5;
         for (const p of cars) if (Math.abs(p.x - X) < hw && Math.abs(p.z - Z) < hh * .9) k += .5;
         for (const o of CITIES) if (o !== c && over(o.x, o.z, .1)) k += 9;
@@ -273,7 +296,7 @@ export class Board {
     // The board is fitted to the part of the table that panels don't cover.
     const { l = 0, r = 0, t: it = 0, b = 0 } = this.inset || {}, iw = Math.max(200, w - l - r), ih = Math.max(160, h - it - b); this.inner = { w: iw, h: ih, H: h };
     if (l || r || it || b) this.cam.setViewOffset(w, h, (r - l) / 2, (b - it) / 2, w, h); else this.cam.clearViewOffset();
-    const t = Math.tan(this.cam.fov * Math.PI / 360), tall = (H / 2 + MARGIN + .14) / (t * ih / h), across = (W / 2 + MARGIN + .1) / (t * iw / h); this.far = Math.max(tall, across) + .9; this.ctl.maxDistance = this.far;
+    const t = Math.tan(this.cam.fov * Math.PI / 360), tall = (H / 2 + MARGIN + .26) / (t * ih / h), across = (W / 2 + MARGIN + .24) / (t * iw / h); this.far = Math.max(tall, across) + .9; this.ctl.maxDistance = this.far;
     this.start = across > tall * 1.7 ? tall + .9 : this.far; // on a phone the world opens zoomed in, ready to slide
     this.labelPx = px; this.placeLabels(2 * t * this.far / h);
     if (!this.touched) this.home(true);
@@ -317,13 +340,18 @@ export class Board {
   lay(r, seat, animate) {
     const L = LINES[r.id], hex = PLAYER[seat], g = new THREE.Group(), y = .19;
     const path = new THREE.CatmullRomCurve3(Array.from({ length: 41 }, (_, i) => L.at(i / 40).setY(y))), N = 80;
-    const flat = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }), tube = new THREE.Mesh(new THREE.TubeGeometry(path, N, .046, 6), flat(hex));
-    const rg = strip(L, [[0, 1]], .072, y - .02, N), idx = rg.index.array, glow = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: CASING, side: THREE.DoubleSide, toneMapped: false }));
+    const flat = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }), tube = new THREE.Mesh(new THREE.TubeGeometry(path, N, .046, 6), flat('#' + new THREE.Color(hex).multiplyScalar(.8).getHexString()));
+    const rg = strip(L, [[0, 1]], r.twin === null ? .125 : .1, y - .03, N), idx = rg.index.array, glow = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: new THREE.Color(CASING).lerp(new THREE.Color(hex), .34), side: THREE.DoubleSide, toneMapped: false }));
     // where two routes run side by side, each fleet keeps to its own outer lane
     const key = `${seat}${r.over ? 'o' : ''}`, mat = afloat[key] ||= new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); if (r.over) mat.clippingPlanes = this.clip;
-    const other = r.twin === null ? null : LINES[r.twin], long = Math.min(.66, Math.max(.36, L.L / r.len * .72));
-    const beads = Array.from({ length: r.len }, (_, i) => { const t = (i + .5) / r.len, p = L.at(t).clone(), d = L.dir(t), b = new THREE.Mesh(fleetGeo(seat, seat === this.me), mat); if (other) { const q = other.at(t), dx = p.x - q.x, dz = p.z - q.z, k = .055 / (Math.hypot(dx, dz) || 1); p.x += dx * k; p.z += dz * k; } b.position.copy(p.setY(y - .03)); b.rotation.y = -Math.atan2(d.z, d.x); b.scale.set(long, 1, 1); b.castShadow = true; return b; });
-    const pulse = this.spark(hex, .3), body = new THREE.Group(); body.add(tube, glow, ...beads); if (r.over) for (const o of [tube, glow]) o.material.clippingPlanes = this.clip; const all = this.copies(r, body), show = (f) => all.forEach((c) => c.children.slice(2).forEach((q, i) => { q.visible = f(i); })); g.add(...all, pulse); this.scene.add(g); const face = r.len > 1 ? this.token(seat) : null; if (face) { face.position.copy(L.pos(Math.floor(r.len / 2) / r.len).setY(.5)); g.add(face); } const line = this.lines[r.id] = { g, L, pulse, face, off: (r.id * .37) % 1, y, hex, seat, tube, glow, beads, fresh: 0 }; pulse.visible = false; this.dim(line, !!this.cut?.[r.id]);
+    const other = r.twin === null ? null : LINES[r.twin], long = Math.min(.78, Math.max(.38, L.L / r.len * .84)), wide = (other ? .86 : 1.06) * (r.len < 3 ? .88 : 1);
+    const beads = Array.from({ length: r.len }, (_, i) => { const t = (i + .5) / r.len, p = L.at(t).clone(), d = L.dir(t), b = new THREE.Mesh(fleetGeo(seat, seat === this.me), mat); if (other) { const q = other.at(t), dx = p.x - q.x, dz = p.z - q.z, k = .045 / (Math.hypot(dx, dz) || 1); p.x += dx * k; p.z += dz * k; } b.position.copy(p.setY(y - .03)); b.rotation.y = -Math.atan2(d.z, d.x); b.scale.set(long, 1, wide); const a = b.rotation.y, sh = new THREE.Mesh(shade.geo ||= new THREE.PlaneGeometry(1.3, .52).rotateX(-Math.PI / 2), shade.mat ||= new THREE.MeshBasicMaterial({ map: tex(canvas(160, 64, (g) => { g.filter = 'blur(6px)'; g.fillStyle = 'rgba(4,14,26,.85)'; g.beginPath(); g.roundRect(18, 14, 124, 36, 16); g.fill(); })), transparent: true, depthWrite: false, toneMapped: false })), sx = .05, sz = .065;
+      sh.position.set((sx * Math.cos(a) - sz * Math.sin(a)) / long, .012, (sx * Math.sin(a) + sz * Math.cos(a)) / wide); sh.renderOrder = 4; b.add(sh); return b; });
+    const pulse = this.spark(hex, .3), body = new THREE.Group(); body.add(tube, glow, ...beads); if (r.over) for (const o of [tube, glow]) o.material.clippingPlanes = this.clip; const all = this.copies(r, body), show = (f) => all.forEach((c) => c.children.slice(2).forEach((q, i) => { q.visible = f(i); })); g.add(...all, pulse); this.scene.add(g); let face = null;
+    if (r.len > 1) { // the captain sits near the middle, but slides along the line to keep clear of ports and other captains
+      let best = null, high = -1; for (let i = 1; i < 2 * r.len; i++) { const t = i / (2 * r.len), p = L.pos(t).setY(.5), room = Math.min(.5, ...Object.values(this.lines).filter((o) => o.face && !o.cutNow).map((o) => Math.hypot(o.face.position.x - p.x, o.face.position.z - p.z)), ...CITIES.map((c) => Math.hypot(c.x - p.x, c.z - p.z) + .1)), k = room - .15 * Math.abs(t - .5); if (k > high) { high = k; best = p; best.room = room; } }
+      if (best.room > .33) { face = this.token(seat); face.position.copy(best); g.add(face); }
+    } const line = this.lines[r.id] = { g, L, pulse, face, off: (r.id * .37) % 1, y, hex, seat, tube, glow, beads, fresh: 0 }; pulse.visible = false; this.dim(line, !!this.cut?.[r.id]);
     if (!animate) { this.renderer.shadowMap.needsUpdate = true; return; }
     const ship = shipModel(hex); this.scene.add(ship); pulse.visible = false; if (face) face.visible = false; show(() => false); const ti = tube.geometry.index.count, gi = idx.length;
     this.run(.9 + r.len * .22, (t) => {
@@ -345,7 +373,7 @@ export class Board {
   // A leased cable carries the tenant's captain near its end.
   setLeases(list) {
     const key = JSON.stringify([list, this.faces]); if (!this.scene || (key === this.leaseKey && this.leaseOn === this.scene)) return; this.leaseKey = key; this.leaseOn = this.scene; if (this.leases) this.scene.remove(this.leases); const G = this.leases = new THREE.Group();
-    list.forEach(([id, seat], i) => { const o = this.token(seat), n = list.slice(0, i).filter(([k]) => k === id).length; o.scale.multiplyScalar(.85); o.position.copy(LINES[id].pos(n ? .8 : .22)).setY(.42); G.add(o); }); this.scene.add(G);
+    list.forEach(([id, seat], i) => { const o = this.token(seat), n = list.slice(0, i).filter(([k]) => k === id).length; o.scale.multiplyScalar(.74); o.position.copy(LINES[id].pos(n ? .8 : .22)).setY(.42); G.add(o); }); this.scene.add(G);
   }
   // Captains on the score track. They walk to a new score a space at a time and fan out when they share a space.
   setScores(scores, now = false) {
@@ -380,7 +408,7 @@ export class Board {
       const draw = (g) => { g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fillStyle = CASING; g.fill(); g.beginPath(); g.arc(64, 64, 57, 0, 7); g.fillStyle = PLAYER[seat]; g.fill(); if (!im.naturalWidth) return; g.save(); g.beginPath(); g.arc(64, 64, 46, 0, 7); g.clip(); const q = im.naturalWidth * .84; g.imageSmoothingQuality = 'high'; g.drawImage(im, im.naturalWidth * .08, im.naturalHeight * .07, q, q, 18, 18, 92, 92); g.restore(); };
       const cv = canvas(128, 128, draw); m.map = tex(cv); im.onload = () => { draw(cv.getContext('2d')); m.map.needsUpdate = true; }; im.src = captainURL(f);
     }
-    const o = new THREE.Sprite(this.tokens[key]); o.scale.setScalar(WRAP ? .36 : .33); o.renderOrder = 5; return o;
+    const o = new THREE.Sprite(this.tokens[key]); o.scale.setScalar(.33); o.renderOrder = 5; return o;
   }
   // t: { route, kind } or null. cut: true for every broken cable. hit: this trouble struck just now.
   // Small targets on the cables you may send trouble after.
@@ -447,7 +475,7 @@ export class Board {
     if (!calm) {
       this.ripple.offset.set(Math.sin(T * .12) * .06 + T * .004, T * .008);
       for (const id of this.ready) this.placeSlots(ROUTES[id], .06 + .05 * Math.sin(T * 4 - ROUTES[id].id));
-      for (const id in this.lines) { const l = this.lines[id], t = (T * .45 / Math.max(1, l.L.L) + l.off) % 1; const on = T < l.fresh && !l.cutNow; l.pulse.visible = on; if (l.fresh) { l.beads.forEach((b, i) => { b.position.y = l.y - .03 + (on ? .1 * Math.max(0, Math.sin(T * 6 - i * .8)) : 0); }); if (!on) l.fresh = 0; } if (!on) continue; l.pulse.position.copy(l.L.pos(t).setY(l.y + .3)); l.pulse.material.opacity = Math.min(1, Math.min(t, 1 - t) * 8); }
+      for (const id in this.lines) { const l = this.lines[id]; if (!l.cutNow) l.beads.forEach((b, i) => { b.rotation.x = .09 * Math.sin(T * 1.5 + i * 1.1 + l.off * 9); }); const t = (T * .45 / Math.max(1, l.L.L) + l.off) % 1; const on = T < l.fresh && !l.cutNow; l.pulse.visible = on; if (l.fresh) { l.beads.forEach((b, i) => { b.position.y = l.y - .03 + (on ? .1 * Math.max(0, Math.sin(T * 6 - i * .8)) : 0); }); if (!on) l.fresh = 0; } if (!on) continue; l.pulse.position.copy(l.L.pos(t).setY(l.y + .3)); l.pulse.material.opacity = Math.min(1, Math.min(t, 1 - t) * 8); }
       swim(dt); if (this.trouble?.swims) { circle(this.prowler, this.trouble.c, T); this.trouble.b.scale.setScalar(1.3 + .07 * Math.sin(T * 5)); }
       else if (this.trouble) { const { b, c, kind } = this.trouble; if (kind === 'shark') b.position.set(c.x + Math.cos(T * 1.8) * .22, c.y, c.z + Math.sin(T * 1.8) * .16); else b.material.rotation = kind === 'storm' ? -T * 1.4 : Math.sin(T * 2.4) * .3; b.scale.setScalar((WRAP ? .8 : .72) * (1 + .07 * Math.sin(T * 5))); }
       for (const o of this.marks.children) if (o.userData.ring) o.scale.setScalar(1 + .15 * Math.sin(T * 5));
