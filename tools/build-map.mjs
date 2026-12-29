@@ -44,7 +44,7 @@ rio|Rio de Janeiro|-43.1|-23.2|l`,
 
 // The Americas sit in the middle so neither ocean is cut in half. The cut runs through the Bay of Bengal and no cable crosses it, so nothing ever leaves the map.
 const WORLD = { id: 'world', name: 'World', cables: 45, S: .064, LON0: -112, LAT0: 10, B: [-259.6, 83.7, -58.5, 69], wrap: true, seg: .6, relax: 26, clear: .085, geo: true, compass: [.46, .88], ink: [['whale', 108, -49, .9], ['ship', 64, -50, .85], ['whale', -165, 45, .8]],
-  ports: `bom|Mumbai|72.6|18.8|t
+  ports: `bom|Mumbai|71.9|17.6|tr
 cmb|Colombo|79.7|6.4|b
 jkt|Jakarta|106.6|-6.7|b|g
 hkg|Hong Kong|113.6|21.4|l
@@ -91,7 +91,7 @@ cpt|Cape Town|18|-34.5|t
 mom|Mombasa|40.2|-4.2|l
 mru|Mauritius|57.5|-20.2|t|i
 mus|Muscat|59.4|23.4|l`,
-  drawn: { 'mia-nol': { via: [[-85.6, 27.1]], len: 1, count: 1 }, 'gum-hkg': { via: [[133, 17.4], [122.6, 19.9], [117.6, 19.6]], len: 3, count: 3 }, 'sha-hkg': { via: [[121.9, 27.6], [118.6, 23.9]], len: 2, count: 2 }, 'mia-pan': { via: [[-76, 23.3], [-73.6, 20.8], [-74.6, 19.2], [-75.6, 17.5], [-77.4, 13]], len: 2, count: 2 }, 'rey-brg': { via: [[-9, 62.35]], len: 3, count: 3 }, 'brg-sou': { via: [[4.6, 57.2], [3.7, 54.6], [3.1, 52.2], [.9, 50.1]], len: 3, count: 4 } },
+  drawn: { 'mia-nol': { via: [[-85.6, 27.1]], len: 1, count: 1 }, 'gum-hkg': { via: [[133, 17.4], [122.6, 19.9], [117.6, 19.6]], len: 3, count: 3 }, 'sha-hkg': { via: [[121.9, 27.6], [118.6, 23.9]], len: 2, count: 2 }, 'mia-pan': { via: [[-76, 23.3], [-73.6, 20.8], [-74.6, 19.2], [-76, 17], [-79.6, 13.4]], len: 2, count: 2 }, 'rey-brg': { via: [[-9, 62.35]], len: 3, count: 3 }, 'brg-sou': { via: [[4.6, 57.2], [3.7, 54.6], [3.1, 52.2], [.9, 50.1]], len: 3, count: 4 } },
   edges: `nyc-stj mia-nyc sju-nyc sju-mia mia-nol ccs-sju ccs-pan mia-pan nyc-azo stj-sou stj-azo stj-rey rey-brg brg-sou sou-lis lis-azo*2 lis-can azo-can can-dak can-sju sju-dak dak-lag dak-rec*2 rec-lag ccs-rec rec-rio rio-bue bue-hor bue-cpt rio-cpt*2 rio-lua lag-lua lua-cpt hor-cpt val-hor lim-val pan-lim pan-gal gal-lim gal-aca aca-pan aca-sfo sfo-sea sea-anc anc-tyo sea-tyo sfo-hnl*2 sea-hnl hnl-tyo*2 hnl-aca hnl-tah hnl-fij hnl-gum*2 gum-tyo gum-hkg gum-fij tyo-sha sha-hkg hkg-mnl mnl-jkt jkt-drw*2 jkt-per  cmb-bom per-syd*2 syd-akl*2 syd-fij akl-fij akl-tah fij-tah tah-eas tah-gal eas-gal eas-lim eas-val akl-hor^8 cpt-mom cpt-mru mru-mom mom-mus mom-bom mus-bom mru-cmb`,
   contracts: `nyc-sou nyc-tyo nyc-rio nyc-lag sfo-syd sfo-hkg sfo-sju sea-mnl sea-akl anc-gum anc-lim mia-lis mia-cpt mia-hnl mia-sou nol-dak stj-can stj-brg rey-sju rey-dak sou-rec sou-cpt lis-rio lis-pan azo-lag brg-can lua-bue lag-bom rio-mom bue-mru val-syd val-pan hor-lag lim-hnl lim-akl gal-tyo aca-fij aca-hor eas-hnl tah-drw tah-aca hnl-hkg hnl-jkt fij-per akl-hkg syd-tyo lag-cmb drw-sha per-gum jkt-tyo cmb-mus jkt-fij bom-cpt sha-per tyo-aca mus-cpt mru-lag bom-lua can-ccs rio-cmb`,
   places: [['North America', -97, 54, .8], ['South America', -56, -17, .66], ['Africa', 20, 20, .8], ['Europe', 27, 47.8, .7], ['Asia', 114, 55.5, 1], ['Australia', 133.5, -20.5, .66], ['Greenland', -45.5, 67.1, .6], ['Pacific Ocean', -126, 6, 1.25], ['Atlantic Ocean', -19, -45.5, .9], ['Indian Ocean', 63, -38, .8]] };

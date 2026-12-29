@@ -322,3 +322,15 @@ body.pano #turn>button:not(.go){flex:1.25 1 0!important}body.pano #log{flex:.6 1
  body.pano:not(.open) #dock{grid-template-columns:minmax(0,1.2fr) minmax(286px,.86fr) minmax(0,1.5fr)}
 }
 @media(min-width:820px) and (max-width:1500px) and (min-height:501px){body.pano:not(.open) #status{font-size:15.5px;letter-spacing:-.01em}}
+/* corner button: real full screen. "Whole map" floats over the board, and only while you are zoomed in */
+#full{width:44px;height:44px;border-radius:9px;display:grid;place-items:center;flex:none;background:linear-gradient(#f0d48c,#c9a45c 46%,#a07a34);border:1px solid #2a1a06;box-shadow:inset 0 1.5px 0 #fff3cf,inset 0 -2px 0 #6d4a1299,0 3px 7px #0008}
+#full svg{width:22px;stroke:#1c1204}#full:active{transform:translateY(1px);box-shadow:inset 0 2px 4px #0006}@media(hover:hover){#full:hover{background:linear-gradient(#ffe9ac,#d9b56b 46%,#b08a40)}}
+#full[hidden],#whole[hidden]{display:none}#whole span{display:none}
+@media(max-width:819px),(max-height:500px){#full{display:none}}
+@media(min-width:820px) and (min-height:501px){body:is(.side,.pano) #whole{position:fixed;right:var(--right,12px);bottom:var(--below,14px);width:auto;padding:0 14px 0 10px;grid-auto-flow:column;gap:7px;font-weight:600;font-size:14.5px}body:is(.side,.pano) #whole span{display:inline}}
+/* Atlantic on a PC: the same place for trouble and continents as on the World map, off the score track */
+@media(min-width:820px) and (min-height:501px){
+ body.side #omen{left:12px;right:auto;top:64px;width:var(--col);flex-direction:column;align-items:stretch;gap:5px;min-height:0}body.side #omen span{padding:4px 8px;font-size:13.5px;text-align:center}
+ body.side:has(#omen:not([hidden])) #plates{margin-top:66px}body.side:has(#omen:not([hidden]) span:only-child) #plates{margin-top:32px}
+ body.side .many .plate .face{height:min(10vw,140px,calc((100vh - 138px)/var(--n) - 43px))}
+}

@@ -285,17 +285,17 @@ export class Board {
 
   // Every label tries eight spots around its city and takes the one that covers the least: other labels, cities, routes, pictures.
   placeLabels(unit) { // unit: board units per pixel when the whole map is in view
-    const px = this.labelPx / 30, done = [], cars = LINES.flatMap((L) => L.pts.filter((_, i) => i % 3 === 0)), near = { tl: [-1, 1], r: [1, 0], l: [-1, 0], t: [0, 1], b: [0, -1] };
+    const px = this.labelPx / 30, done = [], cars = LINES.flatMap((L) => L.pts.filter((_, i) => i % 3 === 0)), near = { tr: [1, 1], tl: [-1, 1], r: [1, 0], l: [-1, 0], t: [0, 1], b: [0, -1] };
     for (const c of [...CITIES].sort((a, b) => a.x - b.x)) {
       const s = this.city[c.id].label, w = s.userData.w * px, h = s.userData.h * px * .8; let best = null, low = 1e9;
       for (const [ux, uy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
         const dx = ux * (w / 2 + (uy ? -4 : 11)), dy = uy * (h / 2 + (ux ? 5 : 9)), X = c.x + dx * unit, Z = c.z - dy * unit, hw = w / 2 * unit, hh = h / 2 * unit, over = (x, z, m = 0) => Math.max(0, hw + m - Math.abs(x - X)) * Math.max(0, hh + m - Math.abs(z - Z));
-        let k = near[c.side][0] === ux && near[c.side][1] === uy ? -.6 : ux && uy ? .8 : .5;
+        let k = near[c.side][0] === ux && near[c.side][1] === uy ? (c.side === 'tr' ? -9 : -.6) : ux && uy ? .8 : .5;
         for (const p of cars) if (Math.abs(p.x - X) < hw && Math.abs(p.z - Z) < hh * .9) k += .5;
         for (const o of CITIES) if (o !== c && over(o.x, o.z, .1)) k += 9;
         for (const [, x, z, q] of SIGHTS) if (Math.abs(x - X) < hw + q * .4 && Math.abs(z - Z) < hh + q * .4) k += 2.5;
         for (const o of done) if (Math.abs(o.X - X) < o.hw + hw && Math.abs(o.Z - Z) < o.hh + hh) k += 14;
-        if (X - hw < BOUNDS.x0 - .03 || X + hw > BOUNDS.x1 + .03 || Z - hh < BOUNDS.z0 || Z + hh > BOUNDS.z1) k += 6 + 14 * Math.max(0, BOUNDS.x0 - X + hw - .4, X + hw - BOUNDS.x1 - .4);
+        if (X - hw < BOUNDS.x0 - .03 || X + hw > BOUNDS.x1 + .2 || Z - hh < BOUNDS.z0 || Z + hh > BOUNDS.z1) k += 6 + 14 * Math.max(0, BOUNDS.x0 - X + hw - .4, X + hw - BOUNDS.x1 - .4);
         if (k < low) { low = k; best = { X, Z, hw, hh, dx, dy }; }
       }
       done.push(best); s.center.set(.5 - best.dx / w, .5 - best.dy / (s.userData.h * px));
@@ -315,6 +315,7 @@ export class Board {
     if (!this.touched) this.home(true);
   }
   setInset(l, r, t = 0, b = 0) { const n = { l, r, t, b }; if (JSON.stringify(n) === JSON.stringify(this.inset)) return; this.inset = n; this.resize(); }
+  zoomed() { return !!this.scene && !this.shot && this.cam.position.distanceTo(this.ctl.target) < this.far * .96; }
   home(now, all) { this.hand = null; this.go(V(CX, 0, CZ), all ? this.far : this.start, TILT, now); this.touched = false; }
   // Flat while the whole board is in view, so it reads like a map; the closer you get, the more the camera leans over, so the pieces stand up.
   // Hold the right mouse button and drag to tilt it yourself; it stays that way until you go back to the whole map.

@@ -37,8 +37,9 @@ const wide = matchMedia('(min-width:820px) and (min-aspect-ratio:23/20)');
 const short = matchMedia('(max-height:500px)'); // a phone on its side
 const mode = () => (document.body.classList.contains('home') || !wide.matches ? '' : short.matches ? 'side' : M?.wrap ? 'pano' : 'side');
 function fit() {
-  const m = mode(), cl = document.body.classList; $('sea').style.setProperty('--below', m === 'pano' && !$('dock').hidden ? `${$('dock').offsetHeight + 28}px` : '14px'); $('sea').style.setProperty('--right', m === 'side' ? `${($('dock').offsetWidth || 320) + 30}px` : m === 'pano' && !$('sheet').hidden ? `${$('sheet').offsetWidth + 30}px` : '12px'); cl.toggle('side', m === 'side'); cl.toggle('pano', m === 'pano'); if (!m) { board.setInset(0, 0); return; }
-  cl.toggle('open', !$('sheet').hidden); const left = $('top').offsetWidth + (m === 'pano' ? 18 : 24), sheetW = m === 'pano' && !$('sheet').hidden ? $('sheet').offsetWidth + 20 : 0;
+  const m = mode(), cl = document.body.classList, open = !$('sheet').hidden, css = $('sea').style; cl.toggle('side', m === 'side'); cl.toggle('pano', m === 'pano'); cl.toggle('open', !!m && open); // classes first: they change how big the panels are
+  css.setProperty('--below', m === 'pano' && !$('dock').hidden ? `${$('dock').offsetHeight + 28}px` : '14px'); css.setProperty('--right', m && open ? `${$('sheet').offsetWidth + 30}px` : m === 'side' ? `${($('dock').offsetWidth || 320) + 30}px` : '12px'); if (!m) { board.setInset(0, 0); return; }
+  const left = $('top').offsetWidth + (m === 'pano' ? 18 : 24), sheetW = m === 'pano' && open ? $('sheet').offsetWidth + 20 : 0;
   if (m === 'pano') board.setInset(left, sheetW, 2, $('dock').hidden ? 0 : $('dock').offsetHeight + 12); else board.setInset(left, $('dock').offsetWidth + 24 || 344);
 }
 addEventListener('resize', () => requestAnimationFrame(fit)); wide.addEventListener('change', fit);
@@ -375,6 +376,11 @@ const rules = () => `<ol><li><b>Goal:</b> the most points. You get them by layin
 <li><b>Trouble at sea:</b> nothing happens until everyone has had ${QUIET_ROUNDS} turns. After that, about every ${gapFor(3)} rounds (${gapFor(2)} with 2 players), sharks, storms and anchors go after cables that are already laid, and whoever is in last place chooses which rival's cable (with 3 or more players, not the company that was hit last time). Nobody sends trouble twice in a row: the next lowest goes instead. If last place is shared, whoever of them plays later chooses. The owner gets a full round of warning. On your turn, protect the cable with a repair ship or matching cards: 1 for a cable of 1 or 2 sections, 2 for 3 or 4, and 3 for anything longer. You can do it before or after your move. Or take the risk and mend it later with a repair ship or ${MEND} matching cards. Neither uses up your turn. The same cable is never attacked twice. A cut cable doesn't count for contracts, continents or the longest line.</li>
 <li><b>No move?</b> Pass. If everyone passes in a row, the game ends.</li></ol><p>${MOUSE ? 'Drag to move the map and scroll to zoom.' : 'Drag to move the map and pinch to zoom.'} Orange ports still need connecting.</p>`;
 const range = (id, label, val) => `<label class="dev vol"><span>${label}</span><input type="range" min="0" max="100" step="5" value="${Math.round(val * 100)}" data-vol="${id}"></label>`;
+async function setFull(on) {
+  try { if (DESKTOP) await DESKTOP.setFull(on); else if (on) await document.documentElement.requestFullscreen(); else await document.exitFullscreen(); } catch { say("This page can't go full screen here. Try F11, or open the game in its own tab.", 'bad'); }
+  fullIcon();
+}
+function fullIcon() { const b = $('full'), on = isFull(); b.title = on ? 'Leave full screen' : 'Full screen'; b.setAttribute('aria-label', b.title); b.querySelector('path').setAttribute('d', on ? 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5' : 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'); }
 const isFull = () => (DESKTOP ? DESKTOP.isFull() : !!document.fullscreenElement);
 function settingsSheet() {
   const pick = (k, label, opts, on) => `<div class="opt"><span>${label}</span><div>${opts.map(([v2, t]) => `<button class="alt" data-set="${k}" data-val="${v2}" aria-pressed="${v2 === on}">${t}</button>`).join('')}</div></div>`;
@@ -383,7 +389,7 @@ function settingsSheet() {
   <div class="row">${ses?.online ? '<button class="alt" data-do="devices">Camera and mic</button>' : ''}<button class="alt" data-do="credits">Credits</button></div>${MOUSE ? '<p class="tiny">Hold the right mouse button and drag up or down to tilt the board. Esc opens the menu or closes a panel. F11 switches full screen.</p>' : ''}`);
 }
 async function change(k, val) {
-  if (k === 'full') { if (DESKTOP) await DESKTOP.setFull(val === '1'); else if (val === '1') await document.documentElement.requestFullscreen().catch(() => {}); else await document.exitFullscreen().catch(() => {}); }
+  if (k === 'full') await setFull(val === '1');
   if (k === 'pace') store.set('deepline.pace', val); if (k === 'camera') { store.set('deepline.camera', val === '1' ? null : 'off'); cine(); board.endShot(); } if (k === 'tips') { store.set('deepline.tips', val === '1' ? null : 'off'); if (val === '1') TIPS.forEach(([id]) => store.set('deepline.tip.' + id, null)); else $('coach').hidden = true; }
   if (sheetKind === 'settings') settingsSheet();
 }
@@ -394,7 +400,7 @@ addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented) return; if (sheetKind && !['offer', 'lobby'].includes(sheetKind)) shut(); else if (!sheetKind && ses && v && !document.body.classList.contains('home')) menuSheet();
 });
 if (DESKTOP) addEventListener('resize', () => setTimeout(() => { if (sheetKind === 'settings') settingsSheet(); }, 150));
-document.addEventListener('fullscreenchange', () => { if (sheetKind === 'settings') settingsSheet(); });
+document.addEventListener('fullscreenchange', () => { fullIcon(); if (sheetKind === 'settings') settingsSheet(); });
 document.addEventListener('input', (e) => { const k = e.target.dataset?.vol; if (!k) return; const x = +e.target.value / 100; if (k === 'fx') sound.setVol(x); else sound.setSea(x); });
 document.addEventListener('change', (e) => { if (e.target.dataset?.vol === 'fx') sound('card'); });
 function menuSheet() { sheet('menu', `${X}<h2>Deep Line</h2>${ses.online ? avRow() : ''}<div class="row"><button class="alt" data-do="rules">How to play</button><button class="alt" data-do="history">What happened</button><button class="alt" data-do="settings">Settings</button>${ses.online ? '<button class="alt" data-do="chat">Chat</button>' : ''}<button class="alt" data-do="leave">${ses.online ? 'Leave room' : 'Main menu'}</button></div>${ses.online ? `<div class="row"><span class="code">${esc(ses.room.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>` : '<p>Your game is saved in this browser as you play.</p><p>Cameras and mics are for online rooms: go to the main menu and choose Play online with friends.</p>'}`); avText(); }
@@ -468,7 +474,7 @@ document.addEventListener('click', (e) => {
   else if (d.face) { store.set('deepline.face', d.face); sound('tap'); document.querySelectorAll('[data-face]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.face === d.face)); document.querySelectorAll('.pick b').forEach((x) => { x.textContent = CAPTAINS[+d.face].name; }); }
   else if (d.plate) playerSheet(+d.plate);
   else if (d.block) { const on = d.block === 'muted' ? ses.media.isMuted(d.who) : ses.media.isHidden(d.who); ses.media.setBlocked(d.who, { [d.block]: !on }); faces(); playerSheet(+d.seat); }
-  else if (b.id === 'menu') menuSheet(); else if (b.id === 'whole') board.home(false, true); else if (b.id === 'mine') mineSheet(); else if (b.id === 'lay') routesSheet();
+  else if (b.id === 'menu') menuSheet(); else if (b.id === 'full') setFull(!isFull()); else if (b.id === 'whole') board.home(false, true); else if (b.id === 'mine') mineSheet(); else if (b.id === 'lay') routesSheet();
 });
 document.addEventListener('change', (e) => {
   if (e.target.dataset?.dev) { pickDevice(e.target.dataset.dev, e.target.value); return; }
@@ -497,3 +503,6 @@ Promise.race([Promise.all([document.fonts.load('600 30px Jost'), document.fonts.
 const boot = (d) => { toTitle(); if (d?.playing && LocalSession.saved()) DO.resume(); };
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ playing: !!ses && !ses.demo && !ses.online }));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
+
+$('full').hidden = !(DESKTOP || document.documentElement.requestFullscreen);
+setInterval(() => { $('whole').hidden = !board.zoomed(); if (DESKTOP) fullIcon(); }, 250); // only offered when there is more map to see
