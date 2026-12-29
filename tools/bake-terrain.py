@@ -6,7 +6,7 @@ import json, sys, os
 import cv2, numpy as np
 D = sys.argv[1]; OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'img'); f32 = np.float32
 # These numbers match tools/build-map.mjs: S, LON0, LAT0, [lon0, lon1, lat0, lat1], land width, sea width
-MAPS = {'world': (.064, -112, 10, (-292, 68, -58.5, 69), 5120, 3072), 'atlantic': (.086, -41, 24, (-101, 19, -29, 67.5), 3072, 2048)}
+MAPS = {'world': (.064, -112, 10, (-268.5625, 91.4375, -58.5, 69), 5120, 3072), 'atlantic': (.086, -41, 24, (-101, 19, -29, 67.5), 3072, 2048)}
 merc = lambda lat: np.degrees(np.log(np.tan(np.pi / 4 + np.radians(lat) / 2)))
 unmerc = lambda m: np.degrees(2 * np.arctan(np.exp(np.radians(m))) - np.pi / 2)
 hexc = lambda h: np.array([int(h[i:i + 2], 16) for i in (5, 3, 1)], f32)
