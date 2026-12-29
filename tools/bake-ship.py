@@ -5,7 +5,7 @@ import sys, os
 import numpy as np, trimesh, fast_simplification
 from PIL import Image
 from scipy import ndimage as nd
-name, src = sys.argv[1:3]; out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'models'); m = trimesh.load(src, force='mesh')
+name, src = sys.argv[1:3]; TARGET = int(sys.argv[3]) if len(sys.argv) > 3 else 4000; out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'models'); m = trimesh.load(src, force='mesh')
 lo, hi = m.bounds; m.apply_translation([-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2]); m.apply_scale(1 / (hi[0] - lo[0])); L, T, B = m.extents
 P = 512; Q = int(np.ceil(P * B / L / 4) * 4); X, Z = np.meshgrid((np.arange(P) + .5) / P * L - L / 2, (np.arange(Q) + .5) / Q * B - B / 2); n = P * Q
 o = np.c_[X.ravel(), np.full(n, T + 1), Z.ravel()]; loc, ray, tri = m.ray.intersects_location(o, np.tile([0., -1, 0], (n, 1)), multiple_hits=False)
@@ -29,4 +29,4 @@ if name == 'tug':
 print(name, 'size', np.round([L, T, B], 3), 'heights', np.round(np.percentile(H[hit], [5, 25, 50, 75, 95]), 3))
 soft = lambda a: nd.gaussian_filter(a, .7); A = np.dstack([shade, soft(player), soft(rim)]) * 255; F = np.dstack([soft(fixed[..., i]) for i in range(3)]); Nn = np.dstack([soft(N[..., i]) for i in range(3)]); Nn /= np.linalg.norm(Nn, axis=2)[..., None]
 Image.fromarray(np.clip(np.vstack([A, F, Nn * 127.5 + 127.5]), 0, 255).astype(np.uint8)).save(f'{out}/{name}.webp', lossless=True, quality=100, method=6)
-v, f = fast_simplification.simplify(m.vertices.astype(np.float32), m.faces.astype(np.int32), target_count=900, agg=4); low = trimesh.Trimesh(v, f); low.fix_normals(); low.export(f'{out}/{name}.glb', include_normals=True); print('triangles', len(low.faces), {e: os.path.getsize(f'{out}/{name}.{e}') for e in ('glb', 'webp')})
+v, f = fast_simplification.simplify(m.vertices.astype(np.float32), m.faces.astype(np.int32), target_count=TARGET, agg=4); low = trimesh.Trimesh(v, f); low.fix_normals(); low.export(f'{out}/{name}.glb', include_normals=True); print('triangles', len(low.faces), {e: os.path.getsize(f'{out}/{name}.{e}') for e in ('glb', 'webp')})
