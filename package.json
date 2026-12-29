@@ -1,6 +1,6 @@
 {
   "name": "deep-line",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "A 3D route-building board game about rival undersea cable companies. Online rooms or solo against bots.",
   "type": "module",
   "scripts": {

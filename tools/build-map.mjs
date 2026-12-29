@@ -4,42 +4,39 @@ import fs from 'node:fs';
 import { feature, mesh } from 'topojson-client';
 const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * 180 / Math.PI, r3 = (n) => Math.round(n * 1000) / 1000;
 
-// Ports: id|name|lon|lat|label side|i = island, g = gate (a canal or strait: cables may leave from either side)
+// Ports: id|name|lon|lat|label side (! = always there)|i = island, g = gate (a canal or strait: cables may leave from either side)
 const ATLANTIC = { id: 'atlantic', name: 'Atlantic', cables: 33, S: .086, LON0: -41, LAT0: 24, B: [-101, 19, -29, 67.5], seg: .52, relax: 500, compass: [.1, .9], ink: [['ship', -40, 55, 1], ['whale', -20, 6, .8]],
   ports: `nuk|Nuuk|-52|64.1|t
 rey|Reykjavík|-22.3|64.1|t
 brg|Bergen|4.9|60.4|r
-dub|Cork|-10.2|51.6|t
-lon|Plymouth|-2.8|49.8|r
+dub|Cork|-11.3|52.3|t
+lon|Plymouth|-5.9|49.1|r
 lis|Lisbon|-9.5|39.7|r
 cas|Casablanca|-9.2|32.4|r
 azo|Azores|-27|38.300|t|i
 can|Canary Islands|-15.8|28.2|r|i
-cav|Cape Verde|-25.6|15.8|t|i
+cav|Cape Verde|-28.6|16|t|i
 dak|Dakar|-17.6|14.7|r
 acc|Accra|-0.2|5.4|t
 lua|Luanda|13.1|-8.8|t
 stj|St. John's|-52.6|47.5|t
-hal|Halifax|-63.4|44.5|t
-bos|Boston|-70.6|42.6|l
-nyc|New York|-73.8|40.4|l
-cha|Charleston|-78.6|33.6|l
-bmu|Bermuda|-64.7|32.3|r|i
-mia|Miami|-79.9|27|r
-hav|Havana|-83.4|21.7|b
-nol|New Orleans|-89.4|28.9|t
+hal|Halifax|-62.6|44.2|tl!
+bos|Boston|-69.8|42.4|l!
+nyc|New York|-74|38.6|l
+bmu|Bermuda|-64.6|30|tr|i
+mia|Miami|-80.3|25.3|r|g
+nol|New Orleans|-91|28.7|t
 ver|Veracruz|-95.8|19.3|b
-cun|Cancún|-87.4|17.2|b
-kin|Kingston|-76.8|17.7|b
-sju|San Juan|-66.1|18.7|t
+sju|San Juan|-65.4|20.8|r
 pan|Panama|-79.8|9.5|b
 ccs|Caracas|-67|10.8|b
 cay|Cayenne|-52.2|5.1|b
 for|Fortaleza|-38.4|-3.500|l
 rec|Recife|-34.7|-8.1|l
-rio|Rio de Janeiro|-43.1|-23.2|l`,
-  edges: `bos-nyc*2 hal-bos hal-stj nyc-cha cha-mia mia-hav hav-nol hav-cun cun-kin kin-pan pan-ccs nol-ver ver-cun kin-sju mia-sju sju-ccs lis-cas cas-can can-dak cav-dak lon-dub rey-brg brg-dub lon-lis nyc-azo*2 dub-stj*2 lis-azo*2 rey-dub nuk-rey nuk-stj nyc-bmu mia-bmu  bmu-sju*2 stj-azo hal-azo azo-can azo-dub azo-lon can-cav sju-cay ccs-cay cay-for for-rec rec-rio dak-acc rio-lua*2 acc-lua*2 bmu-can*2 sju-cav cay-cav for-cav rec-dak*2 rec-acc`,
-  contracts: `bos-lon bos-lis bos-cas bos-mia nyc-lon nyc-lis nyc-hav nyc-dak nyc-sju hal-lis hal-sju cha-azo mia-lon mia-ccs mia-cas nol-bmu nol-nyc nol-sju ver-bos ver-ccs hav-lis hav-cay kin-nyc kin-for pan-mia pan-can sju-lis sju-dak ver-bmu ccs-cas cay-dak cay-lis for-can for-acc rec-lis rio-dak rio-sju rio-lon lua-cav lua-lis acc-can acc-cay dak-lon rey-nyc rey-lis nuk-lis nuk-bmu brg-azo nuk-sju`,
+rio|Rio de Janeiro|-42.8|-24.5|l`,
+  edges: `bos-nyc*2 hal-bos hal-stj nyc-mia mia-nol nol-ver ver-pan pan-ccs mia-sju sju-ccs lis-cas cas-can can-dak cav-dak lon-dub rey-brg brg-dub lon-lis nyc-azo*2 dub-stj*2 lis-azo*2 rey-dub nuk-rey nuk-stj nyc-bmu mia-bmu  bmu-sju*2 stj-azo hal-azo azo-can azo-dub azo-lon can-cav sju-cay ccs-cay cay-for for-rec rec-rio dak-acc rio-lua*2 acc-lua*2 bmu-can*2 sju-cav cay-cav for-cav rec-dak*2 rec-acc`,
+  contracts: `bos-lon bos-lis bos-cas bos-mia nyc-lon nyc-lis nyc-ver nyc-dak nyc-sju hal-lis hal-sju mia-azo mia-lon mia-ccs mia-cas nol-bmu nol-nyc nol-sju ver-bos ver-ccs ver-lis nol-cay nyc-pan pan-for pan-mia pan-can sju-lis sju-dak ver-bmu ccs-cas cay-dak cay-lis for-can for-acc rec-lis rio-dak rio-sju rio-lon lua-cav lua-lis acc-can acc-cay dak-lon rey-nyc rey-lis nuk-lis nuk-bmu brg-azo nuk-sju`,
+  drawn: { 'sju-cav': { via: [[-50, 17], [-37, 15]], len: 6, count: 6 }, 'stj-azo': { via: [[-44, 44.7], [-32.6, 43]], len: 4, count: 4 }, 'nyc-bmu': { via: [[-71.8, 33.8]], len: 2, count: 2 }, 'rec-acc': { via: [[-25, -6.9], [-13.5, -3.3], [-4.5, 1.2]], len: 6, count: 6 }, 'rio-lua': { via: [[-31, -22.4], [-4, -13.6]], len: 6, count: 6 }, 'nyc-mia': { via: [[-74.7, 34.4], [-78.4, 30]], len: 3, count: 3 }, 'mia-nol': { via: [[-82.6, 24.2], [-87.6, 25.8]], len: 2, count: 2 }, 'nol-ver': { via: [[-94.8, 25.6]], len: 2, count: 2 }, 'ver-pan': { via: [[-91.2, 23], [-85.6, 22.3], [-82, 17], [-80.5, 12.6]], len: 4, count: 4 }, 'mia-sju': { via: [[-75.8, 24], [-69.5, 21.6]], len: 2, count: 2 } },
   places: [['North America', -84.5, 56.5, .72], ['South America', -53, -14.5, .9], ['Africa', 1.5, 21, .85], ['Europe', 12, 52, .7], ['Greenland', -36, 66.6, .45], ['Atlantic Ocean', -43, 24.5, 1.1]] };
 
 // The Americas sit in the middle so neither ocean is cut in half. The cut runs through the Bay of Bengal and no cable crosses it, so nothing ever leaves the map.
@@ -106,7 +103,7 @@ function build(cfg) {
 const { S, LON0, LAT0, B, wrap } = cfg, lonOf = (lon) => (wrap && lon > B[1] ? lon - 360 : lon);
 const px = (lon) => (lon - LON0) * S, pz = (lat) => -(merc(lat) - merc(LAT0)) * S, latAt = (z) => Math.atan(Math.exp((merc(LAT0) - z / S) * Math.PI / 180)) * 360 / Math.PI - 90;
 const X0 = px(B[0]), X1 = px(B[1]), Z0 = pz(B[3]), Z1 = pz(B[2]), WW = X1 - X0;
-const C = cfg.ports.split('\n').map((l) => { const [id, name, lon, lat, side, kind] = l.split('|'); return { id, name, x: px(lonOf(+lon)), z: pz(+lat), side, isle: kind === 'i', gate: kind === 'g' }; });
+const C = cfg.ports.split('\n').map((l) => { const [id, name, lon, lat, side, kind] = l.split('|'); return { id, name, x: px(lonOf(+lon)), z: pz(+lat), side: side.replace('!', ''), firm: side.endsWith('!') || undefined, isle: kind === 'i', gate: kind === 'g' }; });
 const by = Object.fromEntries(C.map((c) => [c.id, c]));
 const E = cfg.edges.split(/\s+/).map((s) => { const [full, big] = s.split('^'), [ab, n] = full.split('*'); const [a, b] = ab.split('-'); if (!by[a] || !by[b]) throw new Error(s); return { a, b, big: +big || 0, twin: !!n, over: wrap && Math.abs(by[a].x - by[b].x) > WW * .62 }; });
 

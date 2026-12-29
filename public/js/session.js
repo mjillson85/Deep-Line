@@ -19,13 +19,13 @@ export class LocalSession {
     if (resume) { this.game = Game.load(resume.state); this.level = resume.level; }
     else { const rest = [0, 1, 2, 3, 4, 5, 6, 7].filter((f) => f !== face).sort(() => Math.random() - .5); this.game = new Game([{ id: 'me', name: demo ? BOT_NAMES[5] : 'You', bot: demo, face }, ...BOT_NAMES.slice(0, rivals).map((name, i) => ({ id: 'bot' + i, name, bot: true, face: rest[i] }))], undefined, { map, trouble }); }
   }
-  static saved() { try { const s = JSON.parse(store.get(SAVE)); return s?.v === 10 && s.state.phase !== 'over' ? s : null; } catch { return null; } }
+  static saved() { try { const s = JSON.parse(store.get(SAVE)); return (s?.v === 11 || (s?.v === 10 && s.state.map === 'world')) && s.state.phase !== 'over' ? s : null; } catch { return null; } }
   begin() { this.push(); }
   async send(a) { const err = this.game.act('me', a); if (!err) this.push(); return err; }
   push() {
     if (this.dead) return;
     const s = this.game.s;
-    if (!this.demo) store.set(SAVE, s.phase === 'over' ? null : JSON.stringify({ v: 10, level: this.level, state: s }));
+    if (!this.demo) store.set(SAVE, s.phase === 'over' ? null : JSON.stringify({ v: 11, level: this.level, state: s }));
     this.hooks.view(this.game.view('me')); clearTimeout(this.timer);
     if (s.phase !== 'over') { const [turn, second, laid] = pace(), last = s.events.at(-1)?.type; this.timer = setTimeout(() => this.bot(), this.demo ? 700 : s.phase === 'setup' ? 250 : s.drawn ? second : turn + (last === 'claim' ? laid : 0)); }
   }
