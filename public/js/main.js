@@ -6,7 +6,6 @@ import { sound } from './sound.js';
 import { art } from './art.js';
 import { captain, CAPTAINS } from './captains.js';
 import { mapOf } from '../../shared/maps.js';
-import { CHOMP, SECONDS } from './shark.js';
 import { Game, guardCost, MEND, LEASES, LEASE, penalty, FLUSH, TRADE, QUIET_ROUNDS, gapFor, cableFor, DRAW, COLORS, SHIP, ROUTE_POINTS, LONGEST_BONUS, linePath, longestPath } from '../../shared/engine.js';
 import { RACE, RACE_POINTS, CONTINENT } from '../../shared/continents.js';
 
@@ -119,8 +118,8 @@ function tell(e) {
   if (e.type === 'draw') sound('card', { far: !me }); if (e.type === 'offer') sound('paper', { far: !me });
   if (e.type === 'aiming' && !me) say(`${p.name} is in last place and gets to send trouble after somebody.`, '', 4500);
   if (e.type === 'trouble') { const t = TROUBLE[e.kind], from = e.by === v.you?.seat ? 'You' : v.players[e.by]?.name, it = t.a.toLowerCase(); sound(e.kind, { far: !me }); say(me ? `${from} sent ${it} after your ${leg(e.route)} cable. Protect it on your next turn, or mend it later.` : `${from} sent ${it} after ${p.name}'s ${leg(e.route)} cable.`, me ? 'bad' : e.by === v.you?.seat ? 'good' : '', 5500); }
-  if (e.type === 'strike' && board.show) sound('shark', { far: !me });
-  if (e.type === 'strike') setTimeout(() => { sound('cut', { far: !me }); say(`${TROUBLE[e.kind].a} ${TROUBLE[e.kind].hit} ${me ? 'your' : p.name + "'s"} ${leg(e.route)} cable.${me ? ' It carries nothing until you mend it.' : ''}`, me ? 'bad' : '', 5500); }, board.show ? CHOMP * SECONDS * 1000 : 0);
+  if (e.type === 'strike' && board.show) sound(e.kind, { far: !me });
+  if (e.type === 'strike') setTimeout(() => { sound('cut', { far: !me }); say(`${TROUBLE[e.kind].a} ${TROUBLE[e.kind].hit} ${me ? 'your' : p.name + "'s"} ${leg(e.route)} cable.${me ? ' It carries nothing until you mend it.' : ''}`, me ? 'bad' : '', 5500); }, board.show ? board.show.hit * 1000 : 0);
   if (e.type === 'defend' || e.type === 'repair') sound(e.type === 'defend' ? 'guard' : 'mend', { far: !me });
   if (e.type === 'defend') say(`${me ? 'You' : p.name} drove off the ${TROUBLE[e.kind]?.name || 'trouble'}.`, me ? 'good' : ''); if (e.type === 'repair') say(`${me ? 'You' : p.name} mended ${leg(e.route)}.`, me ? 'good' : '');
   if (e.type === 'offer' && !me) say(`${p.name} is reading new contracts.`);

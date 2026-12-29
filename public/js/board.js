@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mapOf } from '../../shared/maps.js';
 import { loadShark, ready as sharkReady, makeShark, swim, circle, attack, CHOMP, SECONDS } from './shark.js';
+import { HIT, LASTS, makeStorm, storm, makeAnchor, anchor } from './hazards.js';
 import { loadShips, sails, dress, fit, light } from './ships.js';
 import { PLAYER, CARD, TROUBLE } from './look.js';
 import { captainURL } from './captains.js';
@@ -454,7 +455,7 @@ export class Board {
     for (const id of ids) { const b = one.clone(); b.position.copy(LINES[id].pos(.5).setY(.42)); G.add(b); } this.scene.add(G);
   }
   setTrouble(t, cut, hit, mine = false) {
-    if (hit?.kind === 'shark' && !calm && sharkReady() && this.lines[hit.route]) this.bitten = hit.route; // the cable stays whole until the jaws close
+    if (hit && !calm && (hit.kind !== 'shark' || sharkReady()) && this.lines[hit.route]) this.bitten = hit.route; // the cable stays whole until it's actually hit
     this.cutAll = cut; this.showCuts(); const big = WRAP ? 1 : .9; if (this.prowler) { this.scene.remove(this.prowler); this.prowler = null; }
     for (const o of this.badges.children) { o.material.map?.dispose(); o.material.dispose(); } this.badges.clear(); this.trouble = null;
     ROUTES.forEach((r) => { if (this.cut[r.id]) this.cross(r.id); });
@@ -463,7 +464,7 @@ export class Board {
       if (t.kind === 'shark' && !calm && sharkReady()) { const b = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff4d3d', transparent: true, opacity: .85, depthTest: false, toneMapped: false })); b.position.copy(c).setY(.3); b.renderOrder = 3; this.badges.add(b); this.prowler = makeShark(WRAP ? 1.75 : 1.5, true); this.scene.add(this.prowler); this.trouble = { b, c: c.clone(), kind: 'shark', swims: true }; }
       else { const b = this.badge(TROUBLE[t.kind].path, '#0d1b30', '#ff4d3d', .8 * big); b.position.copy(c); this.badges.add(b); this.trouble = { b, c: c.clone(), kind: t.kind }; if (t.kind === 'shark') loadShark().then((m) => { if (m && this.trouble?.b === b) this.setTrouble(t, cut); }); }
     }
-    if (!hit || calm) return; if (this.bitten === hit.route) { this.bite(hit.route, mine); return; }
+    if (!hit || calm) return; if (this.bitten === hit.route) { if (hit.kind === 'shark') this.bite(hit.route, mine); else this.squall(hit.route, hit.kind); return; }
     { const b = this.badge(TROUBLE[hit.kind].path, '#c3212b', '#fff', 1), c = LINES[hit.route].pos(.5).setY(.6); this.scene.add(b); b.position.copy(c);
       this.run(1.3, (k) => { b.scale.setScalar(big * (k < .35 ? 2.6 - k * 4 : 1.2 + Math.sin(k * 60) * .12 * (1 - k))); b.position.x = c.x + (k > .35 ? Math.sin(k * 70) * .09 * (1 - k) : 0); b.material.opacity = k > .8 ? (1 - k) * 5 : 1; }, () => { this.scene.remove(b); b.material.map.dispose(); b.material.dispose(); }); }
   }
@@ -474,8 +475,16 @@ export class Board {
     const S = this.scene, c = LINES[id].pos(.5), fish = makeShark(WRAP ? 1.5 : 1.35); S.add(fish); if (this.lines[id]?.face) this.lines[id].face.visible = false; let bit = false, wet = false;
     const look = { t: V(c.x, 0, c.z - .95), d: WRAP ? 10.4 : 9.6 }; if (this.film(SECONDS + .35, () => look, .5)) fish.userData.aim = .43; else if (close) { const back = { t: this.ctl.target.clone(), d: this.reach }; if (back.d > 9) { this.go(V(c.x, 0, c.z - .55), WRAP ? 9.5 : 8.5); this.run(SECONDS, () => {}, () => { if (this.scene === S) this.go(back.t, back.d); }); } }
     const chomp = () => { if (bit) return; bit = true; if (this.bitten === id) this.bitten = null; if (this.scene !== S) return; this.showCuts(); this.splash(c.x, c.z, 1.1, '#ffd9c9'); };
-    const a = { t: 0, sec: SECONDS, step: (t) => { attack(fish, c, t); if (t > .1 && !wet) { wet = true; this.splash(c.x, c.z - 1.1, 1); } if (t >= CHOMP) chomp(); if (t > .76 && wet !== 2) { wet = 2; this.splash(c.x, c.z - 1, .8); } }, done: () => { chomp(); if (this.scene === S && this.cut[id]) this.cross(id); S.remove(fish); this.show = null; } };
+    const a = { t: 0, sec: SECONDS, step: (t) => { attack(fish, c, t); if (t > .1 && !wet) { wet = true; this.splash(c.x, c.z - 1.1, 1); } if (t >= CHOMP) chomp(); if (t > .76 && wet !== 2) { wet = 2; this.splash(c.x, c.z - 1, .8); } }, hit: CHOMP * SECONDS, done: () => { chomp(); if (this.scene === S && this.cut[id]) this.cross(id); S.remove(fish); this.show = null; } };
     this.show = a; this.anims.add(a); const hid = CITIES.filter((k) => Math.hypot(k.x - c.x, k.z - c.z + 1) < 1.7).map((k) => this.city[k.id].label); for (const q of hid) q.material.opacity = 0; this.run(SECONDS * .8, () => {}, () => { for (const q of hid) q.material.opacity = 1; }); // no names across its face
+  }
+  // The storm's lightning or the dragging anchor. Shorter and quieter than the shark.
+  squall(id, kind) {
+    const S = this.scene, L = LINES[id], c = L.pos(.5), wind = kind === 'storm', g = wind ? makeStorm() : makeAnchor(), d = L.dir(.5), across = V(-d.z, 0, d.x); if (across.x > 0) across.negate(); S.add(g); if (this.lines[id]?.face) this.lines[id].face.visible = false; let hit = false, wet = false;
+    const look = { t: V(c.x, 0, c.z - (wind ? .85 : .45)), d: WRAP ? 10.4 : 9.6 }; this.film(LASTS + .3, () => look, .5);
+    const strike = () => { if (hit) return; hit = true; if (this.bitten === id) this.bitten = null; if (this.scene !== S) return; this.showCuts(); this.splash(c.x, c.z, wind ? .7 : .85, wind ? '#bfe2ff' : '#ffffff'); };
+    const a = { t: 0, sec: LASTS, hit: HIT * LASTS, step: (t) => { if (wind) storm(g, c, t); else { anchor(g, c, t, across); if (t > .22 && !wet) { wet = true; this.splash(c.x + across.x * 1.25, c.z + across.z * 1.25, .9); } } if (t >= HIT) strike(); }, done: () => { strike(); if (this.scene === S && this.cut[id]) this.cross(id); S.remove(g); g.traverse((o) => { o.geometry?.dispose?.(); if (wind) o.material?.dispose?.(); }); this.show = null; } };
+    a.step(0); this.show = a; this.anims.add(a);
   }
   splash(x, z, size, tint = '#ffffff') {
     const S = this.scene, drops = Array.from({ length: 16 }, (_, i) => { const k = this.spark(i % 3 ? '#ffffff' : tint, .3 * size), a = i * 2.4; k.userData = { x: Math.cos(a) * (.5 + (i % 5) * .22), z: Math.sin(a) * (.5 + (i % 4) * .22), up: 1.3 + (i % 6) * .3 }; S.add(k); return k; });
