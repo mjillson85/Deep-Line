@@ -206,7 +206,8 @@ for (const r of R) { if (r.twin !== null || r.over) continue;
     for (const reach of [.95, .75, .55]) for (const k of [1, .7, .45]) { if (best || reach > lenOf(p) * .5) continue;
       const Q = at(reach), T = at(Math.min(lenOf(p), reach + .12)), tx = T[0] - Q[0], tz = T[1] - Q[1], tl = Math.hypot(tx, tz) || 1, M = [Q[0] - tx / tl * reach * .42, Q[1] - tz / tl * reach * .42]; let run = 0;
       const q = p.map((c, i) => { if (i) run += Math.hypot(c[0] - p[i - 1][0], c[1] - p[i - 1][1]); if (run >= reach) return c; const t = run / reach, B = [0, 1].map((d) => (1 - t) ** 2 * P[d] + 2 * t * (1 - t) * M[d] + t * t * Q[d]); return [c[0] + (B[0] - c[0]) * k, c[1] + (B[1] - c[1]) * k]; });
-      const now = cost(strip(q), near); if (now[0] <= was[0] && now[1] <= was[1]) best = q; }
+      const now = cost(strip(q), near); const fine = resample(q, .01), Lq = lenOf(q), clear = fine.every((c, i) => { const d = i / (fine.length - 1) * Lq; return [[r.a, d], [r.b, Lq - d]].some(([k, e], j) => (by[k].gate || by[k].isle) && (end ? [Lq - d, d][j] : e) < .17) || !LAND.some((poly) => { let t = false; for (let u = 0, v = poly.length - 1; u < poly.length; v = u++) { const [x1, z1] = poly[u], [x2, z2] = poly[v]; if (z1 > c[1] !== z2 > c[1] && c[0] < (x2 - x1) * (c[1] - z1) / (z2 - z1) + x1) t = !t; } return t; }); });
+      if (now[0] <= was[0] && now[1] <= was[1] && clear) best = q; }
     if (best) { if (end) best.reverse(); r.path = resample(best, .08).flat().map(r3); strips[r.id] = strip(pairs(r)); aimed++; }
   } }
 console.log('ends aimed', aimed);

@@ -290,7 +290,7 @@ export class Board {
       const s = this.city[c.id].label, w = s.userData.w * px, h = s.userData.h * px * .8; let best = null, low = 1e9;
       for (const [ux, uy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
         const dx = ux * (w / 2 + (uy ? -4 : 11)), dy = uy * (h / 2 + (ux ? 5 : 9)), X = c.x + dx * unit, Z = c.z - dy * unit, hw = w / 2 * unit, hh = h / 2 * unit, over = (x, z, m = 0) => Math.max(0, hw + m - Math.abs(x - X)) * Math.max(0, hh + m - Math.abs(z - Z));
-        let k = near[c.side][0] === ux && near[c.side][1] === uy ? 0 : ux && uy ? .8 : .5;
+        let k = near[c.side][0] === ux && near[c.side][1] === uy ? -.6 : ux && uy ? .8 : .5;
         for (const p of cars) if (Math.abs(p.x - X) < hw && Math.abs(p.z - Z) < hh * .9) k += .5;
         for (const o of CITIES) if (o !== c && over(o.x, o.z, .1)) k += 9;
         for (const [, x, z, q] of SIGHTS) if (Math.abs(x - X) < hw + q * .4 && Math.abs(z - Z) < hh + q * .4) k += 2.5;
