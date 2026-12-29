@@ -1,4 +1,4 @@
-// Deep Line for Windows. The game runs from local files, so solo play needs no internet; online rooms go through the website's server.
+// Deep Line for Windows and Mac. The game runs from local files, so solo play needs no internet; online rooms go through the website's server.
 const { app, BrowserWindow, protocol, net, ipcMain, session, shell, Menu, screen } = require('electron');
 const path = require('node:path'), fs = require('node:fs'), { pathToFileURL } = require('node:url');
 const GAME = path.join(__dirname, 'game'), HOME = 'deepline://game/';
@@ -9,7 +9,8 @@ const save = () => { if (!win) return; try { fs.writeFileSync(file(), JSON.strin
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-app.setAppUserModelId('com.deepline.game'); Menu.setApplicationMenu(null);
+app.setAppUserModelId('com.deepline.game'); // Windows needs no menu bar. A Mac does: without one, Cmd+Q and copy and paste don't work.
+Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'togglefullscreen' }] }, { role: 'windowMenu' }]) : null);
 
 app.whenReady().then(() => {
   protocol.handle('deepline', (req) => {

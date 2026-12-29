@@ -63,4 +63,4 @@ Coastlines, borders, rivers, lakes and land relief from Natural Earth, sea floor
 
 ## Windows app
 
-`node tools/build-desktop.mjs` builds it into release/ (needs `npm install`). desktop/ holds the window, icon and permissions. Solo play works offline; online rooms use the website's server. Raise BUILD in shared/version.js when rules or maps change, and update the server and the app together.
+`node tools/build-desktop.mjs` (add `darwin` for Mac) builds it into release/ (needs `npm install`). desktop/ holds the window, icon and permissions. Solo play works offline; online rooms use the website's server. Raise BUILD in shared/version.js when rules or maps change, and update the server and the app together.
