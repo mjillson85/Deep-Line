@@ -4,12 +4,13 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { Game, MIN_PLAYERS, MAX_PLAYERS } from '../shared/engine.js';
 import { MAPS } from '../shared/maps.js';
 import { decide, BOT_NAMES } from '../shared/bots.js';
+import { QUICK } from '../shared/quick.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 const CODE_LEN = 5;
 const EMPTY_ROOM_TTL_MS = 10 * 60 * 1000;
 const LEVELS = ['easy', 'medium', 'hard'];
-export const CLOCK = { turn: 120_000, away: 12_000, bot: 1900 };
+export const CLOCK = { turn: 120_000, away: 12_000, bot: 1900, ghost: 20_000 };
 export const rooms = new Map();
 
 function makeCode() {
@@ -22,11 +23,19 @@ function makeCode() {
 }
 export const cleanName = (n) => String(n || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 18) || 'Player';
 
+// Open games anyone can join: still in the lobby, a free seat, and a host who is really there.
+export function openGames() {
+  return [...rooms.values()].filter((r) => r.open && !r.game && r.members.get(r.hostKey)?.connected && r.seated().length < MAX_PLAYERS).slice(-30).reverse()
+    .map((r) => ({ code: r.code, host: r.members.get(r.hostKey).name, face: r.members.get(r.hostKey).face, map: r.settings.map, trouble: r.settings.trouble, seats: r.seated().length, max: MAX_PLAYERS }));
+}
+
 export class Room {
-  constructor(io) {
-    this.io = io; this.code = makeCode();
+  // open: listed for strangers. Those rooms never carry cameras, mics or typed chat, and never connect players' computers to each other.
+  constructor(io, { open = false, map } = {}) {
+    this.io = io; this.open = open; this.banned = new Set(); this.code = makeCode();
     this.members = new Map(); // private key -> member
     this.hostKey = null; this.game = null; this.settings = { map: 'world', trouble: true, draw: 3 }; this.timer = null; this.deadline = 0; this.chat = []; this.emptySince = Date.now();
+    if (Object.hasOwn(MAPS, map || '')) this.settings.map = map;
     rooms.set(this.code, this);
   }
   list() { return [...this.members.values()]; }
@@ -54,6 +63,12 @@ export class Room {
     this.tick();
     return m;
   }
+  // Why someone can't come into an open room, or null.
+  refuse({ key, listed }) {
+    if (this.banned.has(key)) return 'The host removed you from that game. Pick another one.';
+    if (this.members.has(key) || !listed) return null;
+    return this.game ? 'That game just started. Pick another one.' : this.seated().length >= MAX_PLAYERS ? 'That game just filled up. Pick another one.' : null;
+  }
   addBot(m, level) {
     if (m.key !== this.hostKey) return 'Only the host can add bots';
     if (this.game && this.game.s.phase !== 'over') return 'The game has started';
@@ -73,6 +88,7 @@ export class Room {
     const t = this.byPid(pid); if (!t || t === m) return 'No such player';
     if (t.bot && this.game && this.game.s.phase !== 'over') return 'Bots stay until the game is over';
     if (t.socketId) { this.io.to(t.socketId).emit('kicked'); this.io.sockets.sockets.get(t.socketId)?.leave(this.code); }
+    if (this.open && !t.bot) this.banned.add(t.key);
     this.leave(t, true); return null;
   }
   start(m) {
@@ -89,6 +105,7 @@ export class Room {
   }
   act(m, a) {
     if (!this.game) return 'The game has not started';
+    m.idle = false;
     const err = this.game.act(m.pid, a);
     if (!err) this.push();
     return err;
@@ -110,6 +127,7 @@ export class Room {
     this.io.to(this.code).emit('peerLeft', { pid: m.pid });
     if (!this.humansHere()) this.emptySince = Date.now();
     this.broadcast(); this.tick();
+    if (this.open && !this.game) setTimeout(() => { if (!m.connected && !this.game && this.members.get(m.key) === m) this.leave(m); }, CLOCK.ghost).unref(); // strangers shouldn't wait on an empty chair
   }
 
   // Whoever must move next gets a clock. Bots, and players who run out of time, are played by the bot brain.
@@ -118,11 +136,11 @@ export class Room {
     const g = this.game;
     if (!g || g.s.phase === 'over' || !this.humansHere()) return;
     const waiting = g.s.phase === 'setup' ? g.s.players.filter((p) => p.offer) : [g.current];
-    const wait = (p) => { const m = this.byPid(p.id); return m?.bot ? CLOCK.bot : m?.connected ? CLOCK.turn : CLOCK.away; };
+    const wait = (p) => { const m = this.byPid(p.id); return m?.bot ? CLOCK.bot : m?.connected && !m.idle ? CLOCK.turn : CLOCK.away; };
     const p = waiting.sort((a, b) => wait(a) - wait(b))[0], ms = wait(p);
     if (ms === CLOCK.turn) { const now = `${g.s.phase}:${g.s.turnNo}`; if (this.clockTurn !== now) { this.clockTurn = now; this.clockEnd = Date.now() + ms; } this.deadline = this.clockEnd; }
     this.timer = setTimeout(() => {
-      const m = this.byPid(p.id);
+      const m = this.byPid(p.id); if (this.open && m && !m.bot) m.idle = true; // in an open game, someone who stops playing gets short turns until they move again
       let err; try { err = g.act(p.id, decide(g.view(p.id), m?.bot || 'medium')); } catch (e) { err = e; }
       if (err) { // never let one bad bot move stall or crash a room: make the plainest legal move instead
         console.error('bot move refused:', err); const offer = g.view(p.id).you?.offer;
@@ -139,14 +157,15 @@ export class Room {
   pushChat(msg) { msg.ts = Date.now(); this.chat.push(msg); if (this.chat.length > 200) this.chat.shift(); this.io.to(this.code).emit('chat', msg); }
   userChat(m, text) {
     text = String(text || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 240);
+    if (this.open && !QUICK.includes(text)) return 'Open games only have the ready-made messages';
     if (!text || Date.now() - (m.lastChat || 0) < 400) return null;
     m.lastChat = Date.now(); this.pushChat({ pid: m.pid, name: m.name, text }); return null;
   }
-  setMedia(m, media) { m.media = { cam: !!media?.cam, mic: !!media?.mic }; this.broadcast(); return null; }
-  relaySignal(m, to, data) { const t = this.byPid(to); if (t?.socketId) this.io.to(t.socketId).emit('rtc', { from: m.pid, data }); return null; }
+  setMedia(m, media) { if (this.open) return 'Open games have no cameras or mics'; m.media = { cam: !!media?.cam, mic: !!media?.mic }; this.broadcast(); return null; }
+  relaySignal(m, to, data) { if (this.open) return null; const t = this.byPid(to); if (t?.socketId) this.io.to(t.socketId).emit('rtc', { from: m.pid, data }); return null; }
 
   info() {
-    return { code: this.code, hostPid: this.members.get(this.hostKey)?.pid || null, settings: this.settings, playing: !!this.game && this.game.s.phase !== 'over',
+    return { code: this.code, open: this.open, hostPid: this.members.get(this.hostKey)?.pid || null, settings: this.settings, playing: !!this.game && this.game.s.phase !== 'over',
       members: this.list().map((m) => ({ pid: m.pid, name: m.name, face: m.face, seated: m.seated, connected: m.connected, bot: m.bot || null, media: m.media })) };
   }
   broadcast() { this.io.to(this.code).emit('room', this.info()); }

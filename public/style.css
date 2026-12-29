@@ -334,3 +334,4 @@ body.pano #turn>button:not(.go){flex:1.25 1 0!important}body.pano #log{flex:.6 1
  body.side:has(#omen:not([hidden])) #plates{margin-top:66px}body.side:has(#omen:not([hidden]) span:only-child) #plates{margin-top:32px}
  body.side .many .plate .face{height:min(10vw,140px,calc((100vh - 138px)/var(--n) - 43px))}
 }
+#games{display:grid;gap:8px}.game>i{width:40px;height:40px;border-radius:9px;overflow:hidden;flex:none}.game>i svg,.game>i img{width:100%;height:100%;object-fit:cover}.game>span{min-width:0;overflow-wrap:anywhere}.game small{display:block;line-height:1.3}

@@ -8,6 +8,7 @@ import { captain, CAPTAINS } from './captains.js';
 import { mapOf } from '../../shared/maps.js';
 import { Game, guardCost, MEND, LEASES, LEASE, penalty, FLUSH, TRADE, QUIET_ROUNDS, gapFor, cableFor, DRAW, COLORS, SHIP, ROUTE_POINTS, LONGEST_BONUS, linePath, longestPath } from '../../shared/engine.js';
 import { RACE, RACE_POINTS, CONTINENT } from '../../shared/continents.js';
+import { QUICK } from '../../shared/quick.js';
 
 let M, ROUTES, CONTRACTS, CITY; // the map in play
 const $ = (id) => document.getElementById(id);
@@ -204,12 +205,12 @@ function people() { // who gets a portrait: the players, or whoever is seated wh
 // small signs on the player cards: a drum of cable (how much is left) and joined ports (longest line)
 const SPOOL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h3v18H4zM17 3h3v18h-3zM8 6h8v2.6H8zM8 10.7h8v2.6H8zM8 15.4h8V18H8z"/></svg>', LINE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15.5a3 3 0 1 0 2.4 1.2l3-4a3 3 0 0 0 3.2 0l1.1-.1 2-2.900a3 3 0 1 0-1.900-1.300l-1.700 2.500a3 3 0 0 0-4.300 2.600 3 3 0 0 0 .3 1.300l-2.800 3.700A3 3 0 0 0 5 15.500z"/></svg>';
 function plates() {
-  if (ses?.demo) return; const list = people(), box = $('plates'), key = JSON.stringify([!!ses?.online, list.map((x) => [x.pid, x.me, x.face])]);
+  if (ses?.demo) return; const list = people(), box = $('plates'), key = JSON.stringify([!!ses?.online, cams(), list.map((x) => [x.pid, x.me, x.face])]);
   document.body.classList.toggle('online', !!ses?.online);
   if (key !== plateKey) {
     box.style.setProperty('--n', list.length); box.classList.toggle('many', list.length > 3);
     plateKey = key; for (const f of ses?.media?.peers.values() || []) if (f.video) ses.media.videoHost.append(f.video);
-    box.innerHTML = list.map((x) => `<div class="plate" data-pid="${esc(x.pid)}" style="--c:${PLAYER[x.seat]}"><button class="face" data-plate="${x.seat}" aria-label="About ${esc(x.name)}">${captain(x.face ?? x.seat)}</button>${x.me && ses?.online ? `<div class="mine"><button data-do="cam" aria-label="Camera">${icon.cam}</button><button data-do="mic" aria-label="Microphone">${icon.mic}</button></div>` : ''}<button class="tag" data-plate="${x.seat}"><strong></strong><b></b><span></span></button></div>`).join('');
+    box.innerHTML = list.map((x) => `<div class="plate" data-pid="${esc(x.pid)}" style="--c:${PLAYER[x.seat]}"><button class="face" data-plate="${x.seat}" aria-label="About ${esc(x.name)}">${captain(x.face ?? x.seat)}</button>${x.me && cams() ? `<div class="mine"><button data-do="cam" aria-label="Camera">${icon.cam}</button><button data-do="mic" aria-label="Microphone">${icon.mic}</button></div>` : ''}<button class="tag" data-plate="${x.seat}"><strong></strong><b></b><span></span></button></div>`).join('');
   }
   for (const x of list) {
     const el = box.querySelector(`[data-pid="${CSS.escape(x.pid)}"]`), m = ses?.room?.members.find((k) => k.pid === x.pid), off = ses?.online && m && !m.connected, on = v?.phase === 'play' && v.turn === x.seat;
@@ -234,7 +235,8 @@ function faces() {
   for (const p of md.peers.values()) if (p.video && !p.video.isConnected) md.videoHost.append(p.video); // keep hearing people whose picture isn't shown
 }
 // Big labelled switches for the lobby, the menu and your own card. faces() keeps the words right.
-const avRow = () => `<div class="row av"><button class="alt" data-do="cam">${icon.cam}<span></span></button><button class="alt" data-do="mic">${icon.mic}<span></span></button><button class="alt" data-do="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg><span>Choose devices</span></button></div>`;
+const cams = () => !!ses?.online && !ses.room?.open; // open games with strangers have no cameras or mics
+const avRow = () => !cams() ? '' : `<div class="row av"><button class="alt" data-do="cam">${icon.cam}<span></span></button><button class="alt" data-do="mic">${icon.mic}<span></span></button><button class="alt" data-do="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg><span>Choose devices</span></button></div>`;
 function avText() {
   const md = ses?.media; for (const b of document.querySelectorAll('.av [data-do=cam], .av [data-do=mic]')) { const cam = b.dataset.do === 'cam', on = cam ? md?.camOn : md?.micOn; b.classList.toggle('lit', !!on); b.lastElementChild.textContent = `${on ? 'Turn off' : 'Turn on'} ${cam ? 'camera' : 'mic'}`; }
 }
@@ -269,7 +271,7 @@ async function media(kind) {
 }
 function playerSheet(seat) {
   const x = people().find((k) => k.seat === seat); if (!x) return; const md = ses.media, m = ses.room?.members.find((k) => k.pid === x.pid);
-  board.spotlight(v ? seat : null); sheet('player', `${X}<h2 style="padding-right:48px">${x.me ? 'You' : esc(x.name)}</h2>${x.p ? `<p>${plural(x.p.cards, 'card')} in hand, ${plural(x.p.contracts, 'contract')}, ${x.p.cables} cable left, ${plural(x.p.score, 'point')}.</p><p>${x.me ? 'Your ships have a bright edge. The map is showing only your network.' : 'The map is showing only their network.'}</p>` : ''}${md && x.me ? avRow() : ''}${md && !x.me && m && !m.bot ? `<div class="row"><button class="alt" data-block="muted" data-who="${esc(x.pid)}" data-seat="${seat}">${md.isMuted(x.pid) ? 'Unmute' : 'Mute'}</button><button class="alt" data-block="hidden" data-who="${esc(x.pid)}" data-seat="${seat}">${md.isHidden(x.pid) ? 'Show camera' : 'Hide camera'}</button></div><p>This only changes what you see and hear.</p>` : ''}`); avText();
+  board.spotlight(v ? seat : null); sheet('player', `${X}<h2 style="padding-right:48px">${x.me ? 'You' : esc(x.name)}</h2>${x.p ? `<p>${plural(x.p.cards, 'card')} in hand, ${plural(x.p.contracts, 'contract')}, ${x.p.cables} cable left, ${plural(x.p.score, 'point')}.</p><p>${x.me ? 'Your ships have a bright edge. The map is showing only your network.' : 'The map is showing only their network.'}</p>` : ''}${md && x.me ? avRow() : ''}${cams() && !x.me && m && !m.bot ? `<div class="row"><button class="alt" data-block="muted" data-who="${esc(x.pid)}" data-seat="${seat}">${md.isMuted(x.pid) ? 'Unmute' : 'Mute'}</button><button class="alt" data-block="hidden" data-who="${esc(x.pid)}" data-seat="${seat}">${md.isHidden(x.pid) ? 'Show camera' : 'Hide camera'}</button></div><p>This only changes what you see and hear.</p>` : ''}`); avText();
 }
 function marks() {
   const open = new Set(), done = new Set(); if (!v?.you) { board.mark(open, done); return; }
@@ -386,7 +388,7 @@ function settingsSheet() {
   const pick = (k, label, opts, on) => `<div class="opt"><span>${label}</span><div>${opts.map(([v2, t]) => `<button class="alt" data-set="${k}" data-val="${v2}" aria-pressed="${v2 === on}">${t}</button>`).join('')}</div></div>`;
   sheet('settings', `${X}<h2 style="padding-right:48px">Settings</h2>${range('fx', 'Sound effects', sound.on ? sound.vol : 0)}${range('sea', 'Ocean sound', sound.sea ? sound.seaVol : 0)}
   ${document.documentElement.requestFullscreen || DESKTOP ? pick('full', 'Display', [['0', 'Window'], ['1', 'Full screen']], isFull() ? '1' : '0') : ''}${pick('pace', 'Computer rivals', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], store.get('deepline.pace') || 'normal')}${pick('camera', 'Camera', [['1', 'Leans in'], ['0', 'Always flat']], store.get('deepline.camera') === 'off' ? '0' : '1')}${pick('tips', 'First-game tips', [['1', 'On'], ['0', 'Off']], store.get('deepline.tips') === 'off' ? '0' : '1')}
-  <div class="row">${ses?.online ? '<button class="alt" data-do="devices">Camera and mic</button>' : ''}<button class="alt" data-do="credits">Credits</button></div>${MOUSE ? '<p class="tiny">Hold the right mouse button and drag up or down to tilt the board. Esc opens the menu or closes a panel. F11 switches full screen.</p>' : ''}`);
+  <div class="row">${cams() ? '<button class="alt" data-do="devices">Camera and mic</button>' : ''}<button class="alt" data-do="credits">Credits</button></div>${MOUSE ? '<p class="tiny">Hold the right mouse button and drag up or down to tilt the board. Esc opens the menu or closes a panel. F11 switches full screen.</p>' : ''}`);
 }
 async function change(k, val) {
   if (k === 'full') await setFull(val === '1');
@@ -403,18 +405,17 @@ if (DESKTOP) addEventListener('resize', () => setTimeout(() => { if (sheetKind =
 document.addEventListener('fullscreenchange', () => { fullIcon(); if (sheetKind === 'settings') settingsSheet(); });
 document.addEventListener('input', (e) => { const k = e.target.dataset?.vol; if (!k) return; const x = +e.target.value / 100; if (k === 'fx') sound.setVol(x); else sound.setSea(x); });
 document.addEventListener('change', (e) => { if (e.target.dataset?.vol === 'fx') sound('card'); });
-function menuSheet() { sheet('menu', `${X}<h2>Deep Line</h2>${ses.online ? avRow() : ''}<div class="row"><button class="alt" data-do="rules">How to play</button><button class="alt" data-do="history">What happened</button><button class="alt" data-do="settings">Settings</button>${ses.online ? '<button class="alt" data-do="chat">Chat</button>' : ''}<button class="alt" data-do="leave">${ses.online ? 'Leave room' : 'Main menu'}</button></div>${ses.online ? `<div class="row"><span class="code">${esc(ses.room.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>` : '<p>Your game is saved in this browser as you play.</p><p>Cameras and mics are for online rooms: go to the main menu and choose Play online with friends.</p>'}`); avText(); }
-const QUICK = ['Nice one!', 'Ha!', 'Oh no', 'Not my cable!', 'You\'ll pay for that', 'Hurry up!', 'Good game'];
+function menuSheet() { sheet('menu', `${X}<h2>Deep Line</h2>${ses.online ? avRow() : ''}<div class="row"><button class="alt" data-do="rules">How to play</button><button class="alt" data-do="history">What happened</button><button class="alt" data-do="settings">Settings</button>${ses.online ? '<button class="alt" data-do="chat">Chat</button>' : ''}<button class="alt" data-do="leave">${ses.online ? 'Leave room' : 'Main menu'}</button></div>${ses.online ? `<div class="row"><span class="code">${esc(ses.room.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>` : '<p>Your game is saved in this browser as you play.</p><p>Cameras and mics are for online rooms: go to the main menu and choose Play online.</p>'}`); avText(); }
 function chatBadge() { const b = $('talk'); b.classList.toggle('new', unread > 0); b.querySelector('b').textContent = unread > 9 ? '9+' : unread || ''; b.setAttribute('aria-label', unread ? `Chat, ${unread} unread` : 'Chat'); }
 function chatSheet() {
   const old = $('chatText')?.value || '', had = document.activeElement?.id === 'chatText'; unread = 0; chatBadge(); if (sheetKind !== 'chat') $('say').className = ''; const hue = (m) => { const q = v?.players.find((p) => p.id === m.pid); return q ? ` style="--c:${PLAYER[q.seat]}"` : ''; };
-  sheet('chat', `${X}<h2>Chat</h2><div id="chatLog">${chat.map((m) => `<p>${m.system ? `<i>${esc(m.text)}</i>` : `<b${hue(m)}>${esc(m.name)}</b> ${esc(m.text)}`}</p>`).join('') || '<p><i>No messages yet.</i></p>'}</div><div id="quick">${QUICK.map((q, i) => `<button class="alt" data-quick="${i}">${q}</button>`).join('')}</div><form id="chatForm"><input id="chatText" maxlength="240" placeholder="Say something" aria-label="Message" autocomplete="off"><button class="go">Send</button></form>`);
-  $('chatText').value = old; $('chatLog').scrollTop = 1e6; if (had) $('chatText').focus();
+  sheet('chat', `${X}<h2>Chat</h2><div id="chatLog">${chat.map((m) => `<p>${m.system ? `<i>${esc(m.text)}</i>` : `<b${hue(m)}>${esc(m.name)}</b> ${esc(m.text)}`}</p>`).join('') || '<p><i>No messages yet.</i></p>'}</div><div id="quick">${QUICK.map((q, i) => `<button class="alt" data-quick="${i}">${q}</button>`).join('')}</div>${ses.room?.open ? '<p class="tiny">Open games only have these ready-made messages.</p>' : `<form id="chatForm"><input id="chatText" maxlength="240" placeholder="Say something" aria-label="Message" autocomplete="off"><button class="go">Send</button></form>`}`);
+  if ($('chatText')) $('chatText').value = old; $('chatLog').scrollTop = 1e6; if (had) $('chatText')?.focus();
 }
 function lobby(r) {
   const host = r.hostPid === ses.pid, seats = r.members.filter((m) => m.seated);
   document.body.className = 'online'; $('dock').hidden = !v; useMap(r.settings.map); if (!v) { board.sync(ROUTES.map(() => -1)); board.setTrouble(null, []); } plates(); fit();
-  sheet('lobby', `<h2>Your room</h2><div class="row"><span class="code" style="user-select:text;-webkit-user-select:text">${esc(r.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>${avRow()}${r.members.filter((m) => m.seated).length === 2 ? '<p class="hint"><b>Just two of you?</b> Add a bot. Games are closer with three.</p>' : ''}${r.members.map((m) => `<div class="who">${esc(m.name)} <small>${[m.pid === ses.pid && 'you', m.pid === r.hostPid && 'host', m.bot && m.bot + ' bot', !m.connected && 'away', !m.seated && 'watching'].filter(Boolean).join(', ')}</small>${host && m.pid !== ses.pid ? `<button data-kick="${esc(m.pid)}" aria-label="Remove ${esc(m.name)}">Remove</button>` : ''}</div>`).join('')}
+  sheet('lobby', `<h2>${r.open ? 'Open game' : 'Your room'}</h2>${r.open ? `<p>${seats.length > 4 ? 'The table is full.' : 'Anyone can join from the list of open games.'} Friends can use the code.</p>` : ''}<div class="row"><span class="code" style="user-select:text;-webkit-user-select:text">${esc(r.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>${avRow()}${r.members.filter((m) => m.seated).length === 2 ? '<p class="hint"><b>Just two of you?</b> Add a bot. Games are closer with three.</p>' : ''}${r.members.map((m) => `<div class="who">${esc(m.name)} <small>${[m.pid === ses.pid && 'you', m.pid === r.hostPid && 'host', m.bot && m.bot + ' bot', !m.connected && 'away', !m.seated && 'watching'].filter(Boolean).join(', ')}</small>${host && m.pid !== ses.pid ? `<button data-kick="${esc(m.pid)}" aria-label="Remove ${esc(m.name)}">Remove</button>` : ''}</div>`).join('')}
   ${host ? `<div class="opts">${radios('rmap', 'Map', [['world', 'World'], ['atlantic', 'Atlantic (quick)']], r.settings.map)}${radios('rtrouble', 'Trouble', [['1', 'On'], ['0', 'Off']], r.settings.trouble ? '1' : '0')}${radios('rdraw', 'Draw', [['3', '3 cards'], ['2', '2, slower']], r.settings.draw)}</div>` : `<p>${r.settings.map === 'world' ? 'World map' : 'Atlantic map'}, trouble at sea ${r.settings.trouble ? 'on' : 'off'}, take ${r.settings.draw} cards a turn.</p>`}
   ${host ? `<div class="row"><button class="alt" data-do="bot" ${seats.length > 4 ? 'disabled' : ''}>Add a bot</button><button class="go" data-do="begin" ${r.members.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p>Waiting for the host to start.</p>'}<button class="alt" data-do="quit">Leave</button>`, true); avText();
 }
@@ -429,15 +430,33 @@ function toTitle() {
   ses = new LocalSession({ rivals: 3, demo: true, map: pick }, hooks); ses.begin(); board.home();
   const old = LocalSession.saved(), code = window.io && new URLSearchParams(location.search).get('room');
   $('start').innerHTML = facePick() + (code ? `<input id="nick" maxlength="18" placeholder="Your name" aria-label="Your name" value="${esc(store.get('deepline.name') || '')}"><button class="go" data-do="join" data-code="${esc(code)}">Join room ${esc(code)}</button><button class="alt" data-do="solo">Play solo instead</button>`
-    : `${old ? '<button class="go" data-do="resume">Continue your game</button>' : ''}${window.io ? '<button class="go" data-do="online">Play online with friends</button>' : ''}${radios('map', 'Map', [['world', 'World'], ['atlantic', 'Atlantic (quick)']], pick)}${radios('rivals', 'Rivals', [[1, 1], [2, 2], [3, 3], [4, 4]], store.get('deepline.rivals') || 2)}${radios('level', 'Skill', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], store.get('deepline.level') || 'medium')}<div class="two"><button class="${old || window.io ? 'alt' : 'go'}" data-do="new">${old ? 'New game' : window.io ? 'Play solo' : 'Play'}</button><button class="alt" data-do="rules">How to play</button></div><div class="two"><button class="alt" data-do="settings">Settings</button>${DESKTOP ? '<button class="alt" data-do="exit">Quit</button>' : '<button class="alt" data-do="credits">Credits</button>'}</div>`);
+    : `${old ? '<button class="go" data-do="resume">Continue your game</button>' : ''}${window.io ? '<button class="go" data-do="online">Play online</button>' : ''}${radios('map', 'Map', [['world', 'World'], ['atlantic', 'Atlantic (quick)']], pick)}${radios('rivals', 'Rivals', [[1, 1], [2, 2], [3, 3], [4, 4]], store.get('deepline.rivals') || 2)}${radios('level', 'Skill', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], store.get('deepline.level') || 'medium')}<div class="two"><button class="${old || window.io ? 'alt' : 'go'}" data-do="new">${old ? 'New game' : window.io ? 'Play solo' : 'Play'}</button><button class="alt" data-do="rules">How to play</button></div><div class="two"><button class="alt" data-do="settings">Settings</button>${DESKTOP ? '<button class="alt" data-do="exit">Quit</button>' : '<button class="alt" data-do="credits">Credits</button>'}</div>`);
 }
 function startLocal(o) { endShow(); $('omen').hidden = true; ses?.close(); v = null; seen = 0; closeSheet(); $('hand').removeAttribute('style'); useMap(o.resume ? o.resume.state.map : o.map); board.sync(ROUTES.map(() => -1)); $('dock').hidden = false; document.body.className = ''; ses = new LocalSession(o, hooks); requestAnimationFrame(() => board.home()); ses.begin(); }
-async function goOnline(code) {
+async function goOnline(code, extra) {
   const nick = $('nick').value.trim(); if (!nick) { $('nick').focus(); return; } store.set('deepline.name', nick);
   ses?.close(); v = null; seen = 0; plateKey = ''; useMap('world'); board.sync(ROUTES.map(() => -1)); board.setTrouble(null, []); ses = new OnlineSession(hooks); const mine = ses, slow = setTimeout(() => { if (ses === mine) say('Connecting. If nobody has played for a while, the server takes up to a minute to wake up.', '', 60000); }, 2500);
-  const err = await Promise.race([mine.enter(nick, code, myFace()), new Promise((ok) => setTimeout(ok, 80000, 'Couldn\'t reach the server. Check your internet connection and try again. Solo games work without it.'))]); clearTimeout(slow); if (ses !== mine) return; say('', '', 1); if (err) hooks.gone(err); else window.history.replaceState(null, '', `?room=${ses.code}`); // so a reload can get straight back in
+  const err = await Promise.race([mine.enter(nick, code, myFace(), extra), new Promise((ok) => setTimeout(ok, 80000, 'Couldn\'t reach the server. Check your internet connection and try again. Solo games work without it.'))]); clearTimeout(slow); if (ses !== mine) return; say('', '', 1); if (err) hooks.gone(err); else window.history.replaceState(null, '', `?room=${ses.code}`); // so a reload can get straight back in
 }
-function onlineSheet() { sheet('online', `${X}<h2>Play online</h2><input id="nick" maxlength="18" placeholder="Your name" aria-label="Your name" value="${esc(store.get('deepline.name') || '')}"><button class="go" data-do="create">Make a room</button><form class="row" id="joinForm"><input id="code" maxlength="5" placeholder="Room code" aria-label="Room code" autocapitalize="characters" autocomplete="off"><button class="alt">Join a room</button></form>`); }
+function onlineSheet() {
+  sheet('online', `${X}<h2>Play online</h2><input id="nick" maxlength="18" placeholder="Your name" aria-label="Your name" value="${esc(store.get('deepline.name') || '')}">
+  <h3>With friends</h3><button class="go" data-do="create">Make a private room</button><form class="row" id="joinForm"><input id="code" maxlength="5" placeholder="Room code" aria-label="Room code" autocapitalize="characters" autocomplete="off"><button class="alt">Join a room</button></form>
+  <h3>With anyone</h3><div id="games" aria-live="polite"><p>Looking for open games...</p></div><button class="alt" data-do="open">Start an open game</button><p class="tiny">Open games have no cameras, mics or typed chat, just ready-made messages. Other players see your name.</p>`, true); findGames();
+}
+// The list of open games, refreshed for as long as the panel is up.
+let finding = 0;
+async function findGames() {
+  const me = ++finding, live = () => me === finding && sheetKind === 'online' && $('games'); let shown = '';
+  const slow = setTimeout(() => { if (live() && !shown) $('games').innerHTML = '<p>Waking up the server. This can take a minute if nobody has played for a while.</p>'; }, 4000);
+  while (live()) {
+    let html; try {
+      const { games } = await (await fetch(`${SERVER}/api/games`, { cache: 'no-store' })).json();
+      html = games.map((g) => `<div class="who game"><i>${captain(g.face)}</i><span>${esc(g.host)}'s game<small>${g.map === 'world' ? 'World map' : 'Atlantic map (quick)'}, ${g.seats} of ${g.max} seats taken</small></span><button data-do="hop" data-code="${esc(g.code)}" aria-label="Join ${esc(g.host)}'s game">Join</button></div>`).join('') || '<p>No open games right now. Start one and it shows up here for everyone.</p>';
+    } catch { html = '<p>Can\'t reach the server right now. Trying again.</p>'; }
+    if (!live()) break; if (html !== shown) { shown = html; $('games').innerHTML = html; } await new Promise((ok) => setTimeout(ok, 4000));
+  }
+  clearTimeout(slow);
+}
 
 /* ---------- input ---------- */
 const val = (n, d) => document.querySelector(`input[name=${n}]:checked`)?.value || d;
@@ -452,7 +471,7 @@ const DO = {
   resume: () => startLocal({ resume: LocalSession.saved() }), solo: () => { window.history.replaceState(null, '', location.pathname); toTitle(); },
   new: () => { const rivals = +val('rivals', 2), level = val('level', 'medium'); store.set('deepline.rivals', rivals); store.set('deepline.level', level); startLocal({ rivals, level, face: myFace(), map: M.id, trouble: M.id === 'world' }); },
   again: () => { if (ses.online) { closeSheet(); if (ses.room.hostPid === ses.pid) lobby(ses.room); else say('Waiting for the host to start another game.'); } else startLocal({ rivals: v.players.length - 1, level: ses.level, face: myFace(), map: v.map, trouble: v.troubleOn }); },
-  online: onlineSheet, create: () => goOnline(), join: (b) => goOnline(b.dataset.code), bot: () => ses.ask('addBot', { level: 'medium' }).then((r) => r.ok || say(r.error, 'bad')), begin: () => ses.ask('start').then((r) => r.ok || say(r.error, 'bad')),
+  online: onlineSheet, create: () => goOnline(), open: () => goOnline(undefined, { open: true, map: store.get('deepline.map') || 'world' }), hop: (b) => goOnline(b.dataset.code, { listed: true }), join: (b) => goOnline(b.dataset.code), bot: () => ses.ask('addBot', { level: 'medium' }).then((r) => r.ok || say(r.error, 'bad')), begin: () => ses.ask('start').then((r) => r.ok || say(r.error, 'bad')),
   copy: async (b) => { const u = `${SERVER || location.origin}/?room=${ses.room.code}`; try { await navigator.clipboard.writeText(u); b.textContent = 'Copied'; } catch { b.textContent = u; } },
 };
 document.addEventListener('click', (e) => {

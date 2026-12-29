@@ -5,7 +5,7 @@ import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { Server } from 'socket.io';
-import { Room, rooms } from './rooms.js';
+import { Room, rooms, openGames } from './rooms.js';
 import { BUILD } from '../shared/version.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,6 +18,7 @@ export function createGameServer() {
   app.use('/shared', express.static(path.join(root, 'shared')));
   app.use('/vendor/three', express.static(path.join(root, 'node_modules/three'), { maxAge: '7d' }));
   app.get('/healthz', (_q, res) => res.json({ ok: true, rooms: rooms.size }));
+  app.get('/api/games', (_q, res) => { res.set('Access-Control-Allow-Origin', '*'); res.set('Cache-Control', 'no-store'); res.json({ games: openGames() }); });
   // Ready for the camera round: STUN by default, TURN if configured.
   app.get('/api/ice', (_q, res) => {
     res.set('Access-Control-Allow-Origin', '*');
@@ -43,11 +44,12 @@ export function createGameServer() {
       room = r; member = r.join(socket, d.key, d.name, d.face);
       reply(cb, null, { code: r.code, pid: member.pid });
     };
-    socket.on('create', (d, cb) => old(d, cb) || enter(new Room(io), d || {}, cb));
+    socket.on('create', (d, cb) => old(d, cb) || enter(new Room(io, { open: d?.open === true, map: d?.map }), d || {}, cb));
     socket.on('join', (d, cb) => {
       d ||= {}; if (old(d, cb)) return; const r = rooms.get(String(d.code || '').toUpperCase().trim());
       if (!r) return reply(cb, 'No room with that code. Check it and try again.');
       if (r.members.size >= 12 && !r.members.has(d.key)) return reply(cb, 'That room is full.');
+      const no = r.open && r.refuse(d); if (no) return reply(cb, no);
       enter(r, d, cb);
     });
     socket.on('start', guard(() => room.start(member)));

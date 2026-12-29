@@ -50,14 +50,14 @@ export class OnlineSession {
     const s = this.io = SERVER ? window.io(SERVER) : window.io();
     this.media = new MediaManager(s, { iceUrl: `${SERVER}/api/ice`, videoDevice: store.get('deepline.video'), audioDevice: store.get('deepline.audio'), outputDevice: store.get('deepline.output'), onRemoteVideo: () => hooks.faces(), onRemoteGone: () => hooks.faces(), onLocalStream: (st) => { this.self = st; hooks.faces(); }, onLevel: (pid, l) => hooks.level(pid, l), onFail: (pid) => hooks.noVideo(pid) });
     s.on('state', ({ view, left }) => { this.deadline = left ? Date.now() + left : 0; hooks.view(view); });
-    s.on('room', (r) => { this.room = r; if (this.pid) this.media.syncMembers(r.members); hooks.room(r); });
+    s.on('room', (r) => { this.room = r; if (this.pid) this.media.syncMembers(r.open ? [] : r.members); hooks.room(r); });
     s.on('chatHistory', (l) => hooks.chat(l, true)); s.on('chat', (m) => hooks.chat([m]));
     s.on('kicked', () => hooks.gone('The host removed you from the room.'));
     s.on('disconnect', (why) => { if (this.dead) return; if (why === 'io server disconnect') { this.code = null; hooks.gone('This room is open in another tab or window.', true); } else hooks.lost(); });
     s.on('connect', () => { if (this.code) this.ask('join', { code: this.code, key: this.key, name: this.name, build: BUILD }).then((r) => (r.ok ? (this.media.announce(), hooks.back()) : hooks.gone('That room has closed.'))); });
   }
   ask(ev, d) { return new Promise((r) => (d === undefined ? this.io.emit(ev, r) : this.io.emit(ev, d, r))); }
-  async enter(name, code, face) { this.name = name; const r = await this.ask(code ? 'join' : 'create', { code, name, key: this.key, face, build: BUILD }); if (r.ok) { this.code = r.code; this.pid = r.pid; this.media.setMyPid(r.pid); if (this.room) { this.media.syncMembers(this.room.members); this.hooks.room(this.room); } } return r.ok ? null : r.error; }
+  async enter(name, code, face, extra = {}) { this.name = name; const r = await this.ask(code ? 'join' : 'create', { code, name, key: this.key, face, build: BUILD, ...extra }); if (r.ok) { this.code = r.code; this.pid = r.pid; this.media.setMyPid(r.pid); if (this.room) { this.media.syncMembers(this.room.open ? [] : this.room.members); this.hooks.room(this.room); } } return r.ok ? null : r.error; }
   async send(a) { const r = await this.ask('act', a); return r.ok ? null : r.error; }
   close() { this.dead = true; this.media.closeAll(); clearInterval(this.media.levelTimer); this.media.videoHost.remove(); if (this.code) this.io.emit('leave'); setTimeout(() => this.io.close(), 100); }
 }

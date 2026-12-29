@@ -27,3 +27,24 @@ test('two people and a bot play a whole online game, with a drop and a rejoin', 
   assert.equal(a.view.players.find((p) => p.id === B.pid).name, 'bBo/b');
   a.close(); b.close(); await srv.close(); for (const r of rooms.values()) r.destroy();
 });
+
+test('open games: listed for strangers, no cameras or typed chat, and empty chairs are cleared', async () => {
+  CLOCK.ghost = 40; const srv = await startServer({ port: 0, quiet: true }), url = `http://localhost:${srv.port}`;
+  const say = (s, ev, d) => new Promise((r) => s.emit(ev, ...(d === undefined ? [r] : [d, r]))), mk = () => io(url, { forceNew: true, transports: ['websocket'] });
+  const games = async () => (await (await fetch(url + '/api/games')).json()).games, key = (c) => c.repeat(20);
+  const f = mk(); assert.ok((await say(f, 'create', { key: key('f'), name: 'Friend' })).ok); assert.deepEqual(await games(), [], 'private rooms are never listed');
+  assert.ok((await say(f, 'media', { cam: true })).ok, 'private rooms keep their cameras');
+  const a = mk(), A = await say(a, 'create', { key: key('a'), name: 'Ann', open: true, map: 'atlantic' });
+  assert.deepEqual((await games()).map((g) => [g.code, g.host, g.map, g.seats]), [[A.code, 'Ann', 'atlantic', 1]]); assert.ok(!JSON.stringify(await games()).includes(key('a')), 'private keys never leave the server');
+  const b = mk(), B = await say(b, 'join', { code: A.code, key: key('b'), name: 'Bo', listed: true }); assert.ok(B.ok);
+  let signals = 0; a.on('rtc', () => signals++); await say(b, 'rtc', { to: A.pid, data: { candidate: 1 } }); await say(b, 'media', { cam: true, mic: true });
+  const heard = []; a.on('chat', (m) => heard.push(m.text)); assert.match((await say(b, 'chat', { text: 'where do you live' })).error, /ready-made/); assert.ok((await say(b, 'chat', { text: 'Good game' })).ok);
+  await new Promise((r) => setTimeout(r, 30)); assert.equal(signals, 0); assert.deepEqual(heard, ['Good game']); assert.equal(rooms.get(A.code).list().some((m) => m.media.cam), false);
+  await say(a, 'kick', { pid: B.pid }); assert.match((await say(b, 'join', { code: A.code, key: key('b'), listed: true })).error, /removed/);
+  const c = mk(); assert.ok((await say(c, 'join', { code: A.code, key: key('c'), name: 'Cy', listed: true })).ok);
+  a.close(); await new Promise((r) => setTimeout(r, 120)); assert.deepEqual((await games()).map((g) => g.host), ['Cy'], 'when the host vanishes the next player hosts');
+  for (let i = 0; i < 4; i++) await say(c, 'addBot', {}); assert.deepEqual(await games(), [], 'full tables drop off the list');
+  const d = mk(); assert.match((await say(d, 'join', { code: A.code, key: key('d'), listed: true })).error, /filled up/);
+  assert.ok((await say(c, 'start')).ok); assert.match((await say(d, 'join', { code: A.code, key: key('d'), listed: true })).error, /started/);
+  for (const s of [b, c, d, f]) s.close(); await srv.close(); for (const r of rooms.values()) r.destroy();
+});
