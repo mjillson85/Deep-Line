@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mapOf } from '../../shared/maps.js';
 import { loadShark, ready as sharkReady, makeShark, swim, circle, attack, CHOMP, SECONDS } from './shark.js';
+import { loadShips, sails, dress, fit, light } from './ships.js';
 import { PLAYER, CARD, TROUBLE } from './look.js';
 import { captainURL } from './captains.js';
 const CASING = '#0a1a30';
@@ -151,7 +152,7 @@ export class Board {
 
   // Put a map on the table. Everything from the last one is thrown away.
   load(id) {
-    if (this.mapId === id) return; this.mapId = id; useMap(mapOf(id)); this.racers = []; this.prowler = this.show = null; this.bitten = null; if (!calm) loadShark();
+    if (this.mapId === id) return; this.mapId = id; useMap(mapOf(id)); this.racers = []; this.prowler = this.show = null; this.bitten = null; if (!calm) loadShark(); loadShips().then((ok) => { if (ok) for (const k in this.lines) this.outfit(this.lines[k], this.lines[k].cutNow); });
     this.scene?.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); } });
     this.owner = ROUTES.map(() => -1); this.lines = {}; this.anims.clear(); this.ready = new Set(); this.places = null; this.trouble = null; this.aims = null; this.aimKey = ''; this.touched = false;
     this.clip = WRAP ? [new THREE.Plane(V(1, 0, 0), -BOUNDS.x0), new THREE.Plane(V(-1, 0, 0), BOUNDS.x1)] : null;
@@ -345,15 +346,15 @@ export class Board {
     // where two routes run side by side, each fleet keeps to its own outer lane
     const key = `${seat}${r.over ? 'o' : ''}`, mat = afloat[key] ||= new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); if (r.over) mat.clippingPlanes = this.clip;
     const other = r.twin === null ? null : LINES[r.twin], long = Math.min(.78, Math.max(.38, L.L / r.len * .84)), wide = (other ? .86 : 1.06) * (r.len < 3 ? .88 : 1);
-    const beads = Array.from({ length: r.len }, (_, i) => { const t = (i + .5) / r.len, p = L.at(t).clone(), d = L.dir(t), b = new THREE.Mesh(fleetGeo(seat, seat === this.me), mat); if (other) { const q = other.at(t), dx = p.x - q.x, dz = p.z - q.z, k = .045 / (Math.hypot(dx, dz) || 1); p.x += dx * k; p.z += dz * k; } b.position.copy(p.setY(y - .03)); b.rotation.y = -Math.atan2(d.z, d.x); b.scale.set(long, 1, wide); const a = b.rotation.y, sh = new THREE.Mesh(shade.geo ||= new THREE.PlaneGeometry(1.3, .52).rotateX(-Math.PI / 2), shade.mat ||= new THREE.MeshBasicMaterial({ map: tex(canvas(160, 64, (g) => { g.filter = 'blur(6px)'; g.fillStyle = 'rgba(4,14,26,.85)'; g.beginPath(); g.roundRect(18, 14, 124, 36, 16); g.fill(); })), transparent: true, depthWrite: false, toneMapped: false })), sx = .05, sz = .065;
-      sh.position.set((sx * Math.cos(a) - sz * Math.sin(a)) / long, .012, (sx * Math.sin(a) + sz * Math.cos(a)) / wide); sh.renderOrder = 4; b.add(sh); return b; });
+    const beads = Array.from({ length: r.len }, (_, i) => { const t = (i + .5) / r.len, p = L.at(t).clone(), d = L.dir(t), b = new THREE.Mesh(fleetGeo(seat, seat === this.me), mat); if (other) { const q = other.at(t), dx = p.x - q.x, dz = p.z - q.z, k = .045 / (Math.hypot(dx, dz) || 1); p.x += dx * k; p.z += dz * k; } b.position.copy(p.setY(y - .03)); b.name = 'ship'; b.rotation.y = -Math.atan2(d.z, d.x); b.scale.set(long, 1, wide); const a = b.rotation.y, sh = new THREE.Mesh(shade.geo ||= new THREE.PlaneGeometry(1.3, .52).rotateX(-Math.PI / 2), shade.mat ||= new THREE.MeshBasicMaterial({ map: tex(canvas(160, 64, (g) => { g.filter = 'blur(6px)'; g.fillStyle = 'rgba(4,14,26,.85)'; g.beginPath(); g.roundRect(18, 14, 124, 36, 16); g.fill(); })), transparent: true, depthWrite: false, toneMapped: false })), sx = .05, sz = .065;
+      sh.position.set((sx * Math.cos(a) - sz * Math.sin(a)) / long, .012, (sx * Math.sin(a) + sz * Math.cos(a)) / wide); sh.renderOrder = 4; sh.name = 'shade'; b.add(sh); return b; });
     const pulse = this.spark(hex, .3), body = new THREE.Group(); body.add(tube, glow, ...beads); if (r.over) for (const o of [tube, glow]) o.material.clippingPlanes = this.clip; const all = this.copies(r, body), show = (f) => all.forEach((c) => c.children.slice(2).forEach((q, i) => { q.visible = f(i); })); g.add(...all, pulse); this.scene.add(g); let face = null;
     if (r.len > 1) { // the captain sits near the middle, but slides along the line to keep clear of ports and other captains
       let best = null, high = -1; for (let i = 1; i < 2 * r.len; i++) { const t = i / (2 * r.len), p = L.pos(t).setY(.5), room = Math.min(.5, ...Object.values(this.lines).filter((o) => o.face && !o.cutNow).map((o) => Math.hypot(o.face.position.x - p.x, o.face.position.z - p.z)), ...CITIES.map((c) => Math.hypot(c.x - p.x, c.z - p.z) + .1)), k = room - .15 * Math.abs(t - .5); if (k > high) { high = k; best = p; best.room = room; } }
       if (best.room > .33) { face = this.token(seat); face.position.copy(best); g.add(face); }
-    } const line = this.lines[r.id] = { g, L, pulse, face, off: (r.id * .37) % 1, y, hex, seat, tube, glow, beads, fresh: 0 }; pulse.visible = false; this.dim(line, !!this.cut?.[r.id]);
+    } const line = this.lines[r.id] = { g, L, pulse, face, off: (r.id * .37) % 1, y, hex, seat, tube, glow, beads, fresh: 0, over: r.over, room: long, lane: (other ? .27 : .33) * (r.len < 3 ? .92 : 1) }; pulse.visible = false; this.dim(line, !!this.cut?.[r.id]);
     if (!animate) { this.renderer.shadowMap.needsUpdate = true; return; }
-    const ship = shipModel(hex); this.scene.add(ship); pulse.visible = false; if (face) face.visible = false; show(() => false); const ti = tube.geometry.index.count, gi = idx.length;
+    let ship = shipModel(hex); if (sails(seat)) { ship = new THREE.Group(); const b = new THREE.Mesh(), z = fit(seat, .78, .36); dress(b, seat, { mine: seat === this.me }); b.scale.set(z.x, z.y, z.z); ship.add(b); } this.scene.add(ship); pulse.visible = false; if (face) face.visible = false; show(() => false); const ti = tube.geometry.index.count, gi = idx.length;
     this.run(.9 + r.len * .22, (t) => {
       const k = smooth(Math.min(1, t / .9)), p = L.pos(k), d = L.dir(k); ship.position.set(p.x, .2 + Math.sin(this.time * 7) * .012, p.z); ship.rotation.y = -Math.atan2(d.z, d.x); ship.scale.setScalar(1.25 * (t < .9 ? Math.min(1, t * 8) : (1 - t) * 10));
       tube.geometry.setDrawRange(0, Math.floor(N * k) * ti / N); rg.setDrawRange(0, Math.floor(N * k) * gi / N); show((i) => k > (i + .5) / r.len);
@@ -365,9 +366,14 @@ export class Board {
   badge(path, fill, ring, size) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(canvas(128, 128, (g) => { g.beginPath(); g.arc(64, 64, 56, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 9; g.strokeStyle = ring; g.stroke(); g.translate(28, 28); g.scale(3, 3); g.fillStyle = '#fff'; g.fill(new Path2D(path), 'evenodd'); })), depthTest: false, transparent: true, toneMapped: false })); s.scale.setScalar(size); s.renderOrder = 7; return s;
   }
+  outfit(line, cut) { // the modelled ship once it has loaded, the simple one until then
+    const { seat } = line, mine = seat === this.me, clip = line.over ? this.clip : null, all = []; line.g.traverse((o) => { if (o.name === 'ship') all.push(o); });
+    if (!sails(seat)) { for (const o of all) o.geometry = fleetGeo(cut ? 'cut' : seat, mine); return; }
+    const z = fit(seat, line.room, line.lane), sx = .05, sz = .065; for (const o of all) { dress(o, seat, { mine, cut, clip }); o.scale.set(z.x, z.y, z.z); const a = o.rotation.y, sh = o.children.find((c) => c.name === 'shade'); sh.scale.set(1, 1, 1.35); sh.position.set((sx * Math.cos(a) - sz * Math.sin(a)) / z.x, .02, (sx * Math.sin(a) + sz * Math.cos(a)) / z.z); }
+  }
   dim(line, cut) {
     const lit = this.lamp == null || this.lamp === line.seat; line.cutNow = cut; line.tube.material.color.set(cut ? '#5b646d' : line.hex).multiplyScalar(lit ? 1 : .32);
-    const geo = cut ? fleetGeo('cut') : fleetGeo(line.seat, line.seat === this.me); line.g.traverse((o) => { if (o.geometry?.attributes.color) o.geometry = geo; }); if (line.face) line.face.visible = !cut && lit;
+    this.outfit(line, cut); if (line.face) line.face.visible = !cut && lit;
   }
   // Light up one company's network and turn the rest down. null puts everything back.
   // A leased cable carries the tenant's captain near its end.
@@ -398,7 +404,7 @@ export class Board {
   }
   spotlight(seat) {
     if ((this.lamp ?? null) === seat || !this.scene) return; this.lamp = seat; for (const m of this.slotMats) m.color.setScalar(seat === null ? 1 : .42);
-    for (const k in afloat) afloat[k].color.setScalar(seat === null || parseInt(k) === seat ? 1 : .32); for (const id in this.lines) this.dim(this.lines[id], this.lines[id].cutNow);
+    light((k) => seat === null || k === seat); for (const k in afloat) afloat[k].color.setScalar(seat === null || parseInt(k) === seat ? 1 : .32); for (const id in this.lines) this.dim(this.lines[id], this.lines[id].cutNow);
   }
   // The owner's captain on a small token, one shared picture per seat.
   token(seat) {
