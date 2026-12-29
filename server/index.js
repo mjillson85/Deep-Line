@@ -13,7 +13,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export function createGameServer() {
   const app = express();
   app.disable('x-powered-by');
-  app.use('/img', express.static(path.join(root, 'public/img'), { maxAge: '1d' }));
+  app.use('/img', express.static(path.join(root, 'public/img')) /* always checked, so nobody sees an old map picture under a new map */);
   app.use(express.static(path.join(root, 'public')));
   app.use('/shared', express.static(path.join(root, 'shared')));
   app.use('/vendor/three', express.static(path.join(root, 'node_modules/three'), { maxAge: '7d' }));

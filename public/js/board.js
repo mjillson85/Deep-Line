@@ -11,6 +11,9 @@ const CASING = '#0a1a30';
 import { pictureURL } from './landmarks.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+// Routes you can lay bob on the swell, but however high they rise they are drawn as if lying flat, so they never cut through a boat or a port.
+const lowly = (m) => { m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  vec4 rest = modelMatrix * vec4(transformed, 1.); rest.y -= modelMatrix[3][1] + .02; rest = projectionMatrix * viewMatrix * rest; gl_Position.z = rest.z / rest.w * gl_Position.w;`); }; m.customProgramCacheKey = () => 'lowly'; return m; };
 const MARGIN = .44, TILT = .07, SLOT_Y = .15, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const smooth = (t) => t * t * (3 - 2 * t);
 
@@ -51,11 +54,12 @@ const smoothCoast = (p) => { const o = [], n = p.length / 2, edge = (x, z) => Ma
   for (let i = 0; i < n; i++) { const x = p[i * 2], z = p[i * 2 + 1], a = p[((i + 1) % n) * 2], b = p[((i + 1) % n) * 2 + 1]; if (edge(x, z)) o.push([x, z]); else { const q = p[((i + n - 1) % n) * 2], w = p[((i + n - 1) % n) * 2 + 1]; o.push([x + (q - x) * .22, z + (w - z) * .22], [x + (a - x) * .22, z + (b - z) * .22]); } } return o; };
 const landPath = (S) => { const l = new Path2D(); for (const p of LAND) { smoothCoast(p).forEach(([x, z], i) => l[i ? 'lineTo' : 'moveTo']((x - BOUNDS.x0) * S, (z - BOUNDS.z0) * S)); l.closePath(); } return l; };
 
-// Real terrain and sea floor, baked onto each map by tools/bake-terrain.py. Flat color stands in until the picture arrives.
+// Real terrain and sea floor, baked onto each map by tools/bake-terrain.py. The 2 in the file names is there because browsers had the old pictures saved.
+// Flat color stands in until the picture arrives.
 const small = Math.min(screen.width, screen.height) < 700; // phones get smaller textures
 function painted(kind, w, base, over) {
   const S = w / W, h = Math.round(H * S), im = new Image(), draw = (g) => { if (im.naturalWidth) { g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h); } else { g.fillStyle = base; g.fillRect(0, 0, w, h); } over(g, S, w, h); };
-  const cv = canvas(w, h, draw), t = tex(cv); im.onload = () => { const g = cv.getContext('2d'); g.reset?.(); draw(g); t.needsUpdate = true; }; im.src = new URL(`../img/${mapName}-${kind}.webp`, import.meta.url).href; return t;
+  const cv = canvas(w, h, draw), t = tex(cv); im.onload = () => { const g = cv.getContext('2d'); g.reset?.(); draw(g); t.needsUpdate = true; }; im.src = new URL(`../img/${mapName}-${kind}-2.webp`, import.meta.url).href; return t;
 }
 function landTexture() {
   return painted('land', small ? 2560 : WRAP ? 5120 : 3072, '#7fb257', (g, S) => {
@@ -188,8 +192,8 @@ export class Board {
     }
 
     // route slots: one curved mesh per route
-    const mats = { dull: {}, bright: {} }; this.slotMats = []; for (const k in mats) for (const c of Object.keys(CARD)) this.slotMats.push(mats[k][c] = new THREE.MeshBasicMaterial({ map: slotTexture(c, k === 'bright'), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
-    const bed = (hex, clip) => { const m = new THREE.MeshBasicMaterial({ map: plain(hex), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, clippingPlanes: clip ? this.clip : null }); this.slotMats.push(m); return m; };
+    const mats = { dull: {}, bright: {} }; this.slotMats = []; for (const k in mats) for (const c of Object.keys(CARD)) this.slotMats.push(mats[k][c] = lowly(new THREE.MeshBasicMaterial({ map: slotTexture(c, k === 'bright'), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })));
+    const bed = (hex, clip) => { const m = lowly(new THREE.MeshBasicMaterial({ map: plain(hex), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, clippingPlanes: clip ? this.clip : null })); this.slotMats.push(m); return m; };
     const edge = (clip, hex, a, glow) => { const m = bed(hex, clip); m.map = tex(canvas(4, 128, (g) => { const at = (h) => .5 - h / .4, q = g.createLinearGradient(0, 0, 0, 128), rgb = new THREE.Color(hex).getStyle().replace('rgb(', '').replace(')', ''), c = (o) => `rgba(${rgb},${o})`; for (const [t, o] of [[0, 0], [at(.172), glow], [at(.169), a], [1 - at(.169), a], [1 - at(.172), glow], [1, 0]]) q.addColorStop(t, c(o)); g.fillStyle = q; g.fillRect(0, 0, 4, 128); })); return m; };
     const beds = [false, true].map((clip) => ({ rim: [edge(clip, '#7d97ab', 0, 0), edge(clip, '#fff3d0', 1, .75)], line: bed('#0a1a2b', clip) }));
     this.slot = ROUTES.map((r) => {

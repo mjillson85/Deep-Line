@@ -1,4 +1,4 @@
-"""Paints public/img/<map>-land.webp and -sea.webp: real terrain and sea floor on each map's projection.
+"""Paints public/img/<map>-land-2.webp and -sea-2.webp: real terrain and sea floor on each map's projection.
 Usage: python3 tools/bake-terrain.py DATA_DIR   (needs numpy and opencv-python)
 DATA_DIR holds shadedrelief.jpg (Natural Earth) and etopo1.jpg (NOAA), both from the basemap-data package on PyPI,
 and ne_10m_land.json, ne_50m_rivers_lake_centerlines.json, ne_50m_lakes.json (Natural Earth vectors). All public domain."""
@@ -67,7 +67,7 @@ for name, (S, LON0, LAT0, B, WL, WS) in MAPS.items():
     poly(wat, geo('ne_50m_lakes'), w, 255, lambda p: p.get('scalerank', 9) <= 4); rim = np.maximum(rim, cv2.dilate(wat, np.ones((3, 3), np.uint8)))
     out = mix(out, out * .86, rim.astype(f32) / 255); out = mix(out, np.broadcast_to(hexc('#5c9db8'), a.shape), wat.astype(f32) / 255 * .8)
     far = cv2.distanceTransform((~solid).astype(np.uint8), cv2.DIST_L2, 5) > w / 130; out[far] = hexc('#79ad55') # open water is never seen on this layer
-    cv2.imwrite(f'{OUT}/{name}-land.webp', np.clip(out, 0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 80])
+    cv2.imwrite(f'{OUT}/{name}-land-2.webp', np.clip(out, 0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 80])
 
     # ---- sea floor ----
     im = sample(etopo, WS); h, w = im.shape[:2]; land = np.zeros((h, w), np.uint8); poly(land, geo('ne_10m_land'), WS, 255); solid = cv2.erode(cv2.bitwise_not(land), np.ones((5, 5), np.uint8)) > 200
@@ -77,5 +77,5 @@ for name, (S, LON0, LAT0, B, WL, WS) in MAPS.items():
     stops = [(0, '#14406e'), (.35, '#1b5285'), (.6, '#256798'), (.8, '#4590b2'), (1, '#83c0c6')]; out = np.stack([np.interp(shallow, [s for s, _ in stops], [hexc(c)[i] for _, c in stops]) for i in range(3)], 2).astype(f32)
     out = out * (1 + np.clip(shade / 95, -.3, .3) * .5)[..., None]; out = gouache(out, max(4, round(w / 500)), .15)
     far = cv2.distanceTransform((~solid).astype(np.uint8), cv2.DIST_L2, 5) > w / 100; out[far] = hexc('#2b8ccb')
-    cv2.imwrite(f'{OUT}/{name}-sea.webp', np.clip(out, 0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 78])
+    cv2.imwrite(f'{OUT}/{name}-sea-2.webp', np.clip(out, 0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 78])
     print(name, WL, h)
