@@ -194,7 +194,7 @@ function render() {
 function doing() { const p = v.players[v.turn], h = deeds.at(-1); return `<span class="now" style="--c:${PLAYER[p.seat]}">${esc(p.name)}</span> ${h && h.p === p.seat && (v.drawn || h.offer) ? h.text.toLowerCase().replace(/^is /, 'is ') : 'is up'}`; }
 function ready() { const y = v.you, me = v.players[y.seat]; return ROUTES.filter((r) => !Game.closed(r, v.owner, y.seat, v.players.length) && r.len <= me.cables && Game.payments(r, y.hand).length).map((r) => r.id); }
 // One framed portrait per company: their camera if it's on, otherwise their captain.
-const icon = { cam: '<svg viewBox="0 0 24 24"><path d="M3 7h12v10H3zM15 11l6-4v10l-6-4"/></svg>', mic: '<svg viewBox="0 0 24 24"><path d="M9 4h6v9H9zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg>' };
+const icon = { cam: '<svg viewBox="0 0 24 24"><path d="M3 7h12v11H3zM15 11l6-4v11l-6-4"/></svg>', mic: '<svg viewBox="0 0 24 24"><path d="M9 4h6v9H9zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg>' };
 let plateKey = '';
 function people() { // who gets a portrait: the players, or whoever is seated while the room fills up
   if (v) return v.players.map((p) => ({ pid: p.id, seat: p.seat, name: p.name, face: p.face, me: p.seat === v.you?.seat, p }));

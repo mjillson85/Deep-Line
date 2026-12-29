@@ -277,11 +277,21 @@ body.pano #turn>button:not(.go){flex:1.25 1 0!important}body.pano #log{flex:.6 1
 @media(max-height:500px) and (min-width:700px){body.side #plates .tag span{white-space:nowrap!important}body.side #plates .tag .n svg{display:inline;width:11px;height:11px}body.side #plates .tag .n+.n{margin-left:6px}}
 @media(max-width:819px){.plate .tag span{display:block;clear:both}}
 @media(min-width:1601px){body:is(.side,.pano) .many .plate .tag .n{gap:4px}body:is(.side,.pano) .many .plate .tag .n svg{width:14px;height:14px}body:is(.side,.pano) .many .plate{grid-template-columns:56% minmax(0,1fr)}body:is(.side,.pano) .many .plate .tag{padding-left:9px}}
-/* the painted frame: corners stay put, rope and rivets repeat along the edges */
-:root{--frame:22px}@media(max-width:819px),(max-height:500px){:root{--frame:15px}}
-#own,#draw,#turn,#recap{background:none!important;border:3px solid #0000!important;border-image:url(img/panel.webp) 72 fill/var(--frame) round!important;border-radius:9px!important;box-shadow:0 8px 20px #0009!important}
-#draw.on{background:none!important;box-shadow:0 0 0 2px #ff6a4d,0 0 18px 4px #ff6a4da6!important}
-@media(min-width:820px) and (min-height:501px){#own,#draw{padding:12px 15px 13px!important}#turn,#recap{padding:14px 16px!important}}
-:root{--leather:radial-gradient(120% 140% at 18% 0,#213a5e,#1a2f4e 48%,#13233c)}
-@media(min-width:1601px){:root{--frame:27px}#own,#draw{padding:14px 18px 15px!important}}
-@media(min-width:820px) and (max-width:1600px) and (min-height:501px){body.pano #turn{padding:12px 11px!important;gap:5px}body.pano:not(.open) #dock{grid-template-columns:minmax(0,1.4fr) minmax(246px,.8fr) minmax(0,1.5fr)}body.pano #turn>button{padding:4px 3px!important;line-height:1.15}}
+/* one brass-railed tray holds everything you use; thin lines divide it, nothing inside has its own frame */
+:root{--leather:linear-gradient(#1a2f50,#13233f);--rail:#c9a24a}
+#own,#draw,#turn,#recap{background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+#draw.on{background:none!important;box-shadow:inset 0 0 0 2px #ff6b57,inset 0 0 18px #ff6b574d!important;border-radius:6px!important}
+#omen span{background:var(--leather);border:1px solid var(--rail);box-shadow:0 2px 6px #0007}
+@media(min-width:700px){
+ body:is(.side,.pano) #dock{gap:0!important;padding:0!important;border:10px solid #0000;border-image:url(img/panel.webp) 72 fill/20px round;border-radius:8px;box-shadow:0 6px 18px #0009}
+ body.side #dock{bottom:auto!important;max-height:calc(100% - 24px)}
+ body.side #dock>*+*:not(:empty){border-top:1px solid #c9a24a59!important}
+ body.pano #own,body.pano #draw,body.pano #turn{padding:9px 13px 11px!important}
+ body.pano:not(.open) #turn{border:solid #c9a24a59!important;border-width:0 1px!important}
+ body.pano:not(.open) #dock{grid-template-columns:minmax(0,1.35fr) minmax(246px,.76fr) minmax(0,1.5fr)}
+ body.pano.open #turn{border-bottom:1px solid #c9a24a59!important}body.pano.open #draw{border-left:1px solid #c9a24a59!important}
+ body.pano #alerts{bottom:calc(100% + 16px)!important}
+}
+@media(min-width:820px) and (max-width:1600px) and (min-height:501px){body.pano #turn>button{padding:4px 3px!important;line-height:1.15}body.pano #turn{gap:5px}}
+@media(max-width:699px){#dock{gap:0!important;padding:0 0 4px!important;background:var(--leather)!important}#dock>*:not(:empty){border-top:1px solid #c9a24a80!important;padding:7px 9px 9px!important}#alerts:not(:empty){padding:7px 9px!important}}
+@media(max-height:500px) and (min-width:700px){body.side #dock{border-width:7px;border-image-width:14px;max-height:calc(100% - 12px)}}

@@ -91,6 +91,7 @@ cpt|Cape Town|18|-34.5|t
 mom|Mombasa|40.2|-4.2|l
 mru|Mauritius|57.5|-20.2|t|i
 mus|Muscat|59.4|23.4|l`,
+  drawn: { 'brg-sou': { via: [[4.6, 57.2], [3.7, 54.6], [3.1, 52.2], [.9, 50.1]], len: 3, count: 4 } },
   edges: `nyc-stj mia-nyc sju-nyc sju-mia mia-nol ccs-sju ccs-pan mia-pan nyc-azo stj-sou stj-azo stj-rey rey-brg brg-sou sou-lis lis-azo*2 lis-can azo-can can-dak can-sju sju-dak dak-lag dak-rec*2 rec-lag ccs-rec rec-rio rio-bue bue-hor bue-cpt rio-cpt*2 rio-lua lag-lua lua-cpt hor-cpt val-hor lim-val pan-lim pan-gal gal-lim gal-aca aca-pan aca-sfo sfo-sea sea-anc anc-tyo sea-tyo sfo-hnl*2 sea-hnl hnl-tyo*2 hnl-aca hnl-tah hnl-fij hnl-gum*2 gum-tyo gum-hkg gum-fij tyo-sha sha-hkg hkg-mnl mnl-jkt jkt-drw*2 jkt-per  cmb-bom per-syd*2 syd-akl*2 syd-fij akl-fij akl-tah fij-tah tah-eas tah-gal eas-gal eas-lim eas-val akl-hor^8 cpt-mom cpt-mru mru-mom mom-mus mom-bom mus-bom mru-cmb`,
   contracts: `nyc-sou nyc-tyo nyc-rio nyc-lag sfo-syd sfo-hkg sfo-sju sea-mnl sea-akl anc-gum anc-lim mia-lis mia-cpt mia-hnl mia-sou nol-dak stj-can stj-brg rey-sju rey-dak sou-rec sou-cpt lis-rio lis-pan azo-lag brg-can lua-bue lag-bom rio-mom bue-mru val-syd val-pan hor-lag lim-hnl lim-akl gal-tyo aca-fij aca-hor eas-hnl tah-drw tah-aca hnl-hkg hnl-jkt fij-per akl-hkg syd-tyo lag-cmb drw-sha per-gum jkt-tyo cmb-mus jkt-fij bom-cpt sha-per tyo-aca mus-cpt mru-lag bom-lua can-ccs rio-cmb`,
   places: [['North America', -97, 54, .8], ['South America', -56, -17, .66], ['Africa', 20, 20, .8], ['Europe', 27, 47.8, .7], ['Asia', 108, 54.5, 1], ['Australia', 133.5, -20.5, .66], ['Greenland', -45.5, 67.1, .6], ['Pacific Ocean', -126, 6, 1.25], ['Atlantic Ocean', -19, -45.5, .9], ['Indian Ocean', 70, -38, .8]] };
@@ -175,15 +176,18 @@ function route(a, b0, half, over) {
   return tidy;
 }
 function resample(p, step) { let L = 0; const d = [0]; for (let i = 1; i < p.length; i++) d.push(L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); const n = Math.max(4, Math.round(L / step)), o = []; let k = 1; for (let i = 0; i <= n; i++) { const t = L * i / n; while (k < p.length - 1 && d[k] < t) k++; const u = (t - d[k - 1]) / ((d[k] - d[k - 1]) || 1); o.push([p[k - 1][0] + (p[k][0] - p[k - 1][0]) * u, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * u]); } return o; }
+// a few lines are drawn by hand (lon, lat stops), where the finder would take an ugly way round
+function drawn(a, b, via) { let p = [[a.x, a.z], ...via.map(([lo, la]) => [px(lonOf(lo)), pz(la)]), [b.x, b.z]]; for (let n = 0; n < 4; n++) p = p.flatMap((q, i) => i === p.length - 1 ? [q] : i === 0 ? [q, mid2(q, p[1], .75)] : i === p.length - 2 ? [mid2(q, p[i + 1], .25)] : [mid2(q, p[i + 1], .25), mid2(q, p[i + 1], .75)]); return resample(p, .12); }
+const mid2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 const lenOf = (p) => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0);
 const shift = (p, o) => p.map((q, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]); const e = Math.hypot(q[0] - p[0][0], q[1] - p[0][1]), g = Math.hypot(q[0] - p.at(-1)[0], q[1] - p.at(-1)[1]), k = o * Math.min(1, .5 + Math.min(e, g) * 1.7); return [q[0] - (b[1] - a[1]) / d * k, q[1] + (b[0] - a[0]) / d * k]; });
 const COL = 'ROYGBVKW'.split(''), load = Object.fromEntries(COL.map((c) => [c, 0])), R = []; let anyN = 0;
 for (const e of E) {
-  const half = e.twin ? .19 : .085, mid = route(by[e.a], by[e.b], half, e.over), len = e.big || Math.max(1, Math.min(6, Math.round((lenOf(mid) - .25) / cfg.seg)));
+  const half = e.twin ? .19 : .085, own = cfg.drawn?.[e.a + '-' + e.b], mid = own ? drawn(by[e.a], by[e.b], own.via) : route(by[e.a], by[e.b], half, e.over), len = own?.len || e.big || Math.max(1, Math.min(6, Math.round((lenOf(mid) - .25) / cfg.seg)));
   for (const q of resample(mid, .04)) { const [ci, cj] = cell(...q), rad = half + .1, n = Math.ceil(rad / G); for (let y = Math.max(0, cj - n); y <= Math.min(NZ - 1, cj + n); y++) for (let x = wrap ? ci - n : Math.max(0, ci - n); x <= (wrap ? ci + n : Math.min(NX - 1, ci + n)); x++) { const d = Math.hypot(x - ci, y - cj) * G; if (d < rad) used[id(mod(x), y)] = Math.max(used[id(mod(x), y)], 4 * (1 - d / rad) + .6); } }
   for (const side of e.twin ? [-1, 1] : [0]) {
     const near = new Set(R.filter((r) => [r.a, r.b].some((x) => x === e.a || x === e.b)).map((r) => r.color)); let color = '*';
-    if (e.big) {} else if (!(anyN / (R.length + 1) < .3 && (len <= 2 || R.length % 5 === 0))) { color = COL.slice().sort((p, q) => load[p] + (near.has(p) ? 4 : 0) - load[q] - (near.has(q) ? 4 : 0))[0]; load[color] += len; } else anyN++;
+    if (e.big) {} else if (!(anyN / (R.length + 1) < .3 && (len <= 2 || R.length % 5 === 0))) { color = COL.slice().sort((p, q) => load[p] + (near.has(p) ? 4 : 0) - load[q] - (near.has(q) ? 4 : 0))[0]; load[color] += own?.count || len; } else anyN++;
     R.push({ id: R.length, a: e.a, b: e.b, len, color, twin: null, over: e.over || undefined, path: (side ? shift(mid, side * .1) : mid).flat().map(r3) });
   }
   if (e.twin) { const n = R.length; R[n - 1].twin = n - 2; R[n - 2].twin = n - 1; }
