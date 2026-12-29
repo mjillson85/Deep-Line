@@ -79,7 +79,7 @@ nol|New Orleans|-89.4|28.6|t
 nyc|New York|-73.2|40|l
 stj|St. John's|-52|47.3|t
 rey|Reykjavík|-22.8|63.6|t
-sou|Southampton|-3|49.6|r
+sou|Southampton|-3|49.6|tl
 brg|Bergen|4.4|60.5|r
 lis|Lisbon|-9.9|38.6|r
 azo|Azores|-27|38.3|b|i

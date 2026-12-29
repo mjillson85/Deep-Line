@@ -283,7 +283,7 @@ body.pano #turn>button:not(.go){flex:1.25 1 0!important}body.pano #log{flex:.6 1
 #draw.on{background:none!important;box-shadow:inset 0 0 0 2px #ff6b57,inset 0 0 18px #ff6b574d!important;border-radius:6px!important}
 #omen span{background:var(--leather);border:1px solid var(--rail);box-shadow:0 2px 6px #0007}
 @media(min-width:700px){
- body:is(.side,.pano) #dock{gap:0!important;padding:0!important;border:10px solid #0000;border-image:url(img/panel.webp) 72 fill/20px round;border-radius:8px;box-shadow:0 6px 18px #0009}
+ body:is(.side,.pano) #dock{gap:0!important;padding:0!important;border:10px solid #0000;border-image:url(img/panel.webp) 72/20px round;border-radius:8px;background:#16294a url(img/leather.webp) center/cover padding-box!important;box-shadow:0 6px 18px #0009}
  body.side #dock{bottom:auto!important;max-height:calc(100% - 24px)}
  body.side #dock>*+*:not(:empty){border-top:1px solid #c9a24a59!important}
  body.pano #own,body.pano #draw,body.pano #turn{padding:9px 13px 11px!important}
@@ -295,3 +295,8 @@ body.pano #turn>button:not(.go){flex:1.25 1 0!important}body.pano #log{flex:.6 1
 @media(min-width:820px) and (max-width:1600px) and (min-height:501px){body.pano #turn>button{padding:4px 3px!important;line-height:1.15}body.pano #turn{gap:5px}}
 @media(max-width:699px){#dock{gap:0!important;padding:0 0 4px!important;background:var(--leather)!important}#dock>*:not(:empty){border-top:1px solid #c9a24a80!important;padding:7px 9px 9px!important}#alerts:not(:empty){padding:7px 9px!important}}
 @media(max-height:500px) and (min-width:700px){body.side #dock{border-width:7px;border-image-width:14px;max-height:calc(100% - 12px)}}
+/* the "your move" outline sits inside the tray, clear of the rail */
+#draw{position:relative}#draw.on{box-shadow:none!important}#draw.on::after{content:"";position:absolute;inset:4px;border:1.5px solid #ff6b57b8;border-radius:7px;box-shadow:inset 0 0 16px #ff6b5738;pointer-events:none}
+@media(min-width:700px){body.pano #draw{padding:11px 15px 13px!important}}
+@media(min-width:1601px){body.pano:not(.open) #dock{left:calc(var(--col) + 36px)!important;right:24px!important}}
+@media(min-width:820px) and (max-width:1600px) and (min-height:501px){body.pano:not(.open) #dock{grid-template-columns:minmax(0,1.3fr) minmax(262px,.8fr) minmax(0,1.5fr)}body.pano #turn{padding-left:9px!important;padding-right:9px!important}body.pano #turn>button:not(.go){flex:1.3 1 0!important;padding:4px 1px!important}body.pano #log{flex:.55 1 0!important}}

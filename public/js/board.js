@@ -285,7 +285,7 @@ export class Board {
 
   // Every label tries eight spots around its city and takes the one that covers the least: other labels, cities, routes, pictures.
   placeLabels(unit) { // unit: board units per pixel when the whole map is in view
-    const px = this.labelPx / 30, done = [], cars = LINES.flatMap((L) => L.pts.filter((_, i) => i % 3 === 0)), near = { r: [1, 0], l: [-1, 0], t: [0, 1], b: [0, -1] };
+    const px = this.labelPx / 30, done = [], cars = LINES.flatMap((L) => L.pts.filter((_, i) => i % 3 === 0)), near = { tl: [-1, 1], r: [1, 0], l: [-1, 0], t: [0, 1], b: [0, -1] };
     for (const c of [...CITIES].sort((a, b) => a.x - b.x)) {
       const s = this.city[c.id].label, w = s.userData.w * px, h = s.userData.h * px * .8; let best = null, low = 1e9;
       for (const [ux, uy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {

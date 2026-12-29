@@ -9,3 +9,4 @@ warm = np.clip((clean[..., 0] - clean[..., 2]) / 40, 0, 1)[..., None]; clean = n
 grey = clean.mean(2, keepdims=True); clean = np.where(warm > .3, (grey + (clean - grey) * .78) * .84, clean * np.array([.82, .86, .8])) # quieter than the board's own frame
 alpha = nd.gaussian_filter(nd.binary_erosion(m, iterations=1).astype(float), .8) * 255; out = Image.fromarray(np.dstack([clean, alpha]).astype(np.uint8)).crop(box); print('cut', out.size, 'from', im.size)
 k = 1200 / out.width; out = out.resize((1200, round(out.height * k)), Image.LANCZOS); out.save('public/img/panel.webp', quality=90, method=6); print(out.size)
+w, h = out.size; out.convert('RGB').crop((90, 90, w - 90, h - 90)).save('public/img/leather.webp', quality=82, method=6) # the plain middle, stretched behind the tray so no seam shows

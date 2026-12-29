@@ -39,7 +39,7 @@ export default {
     {"id":"nyc","name":"New York","x":2.483,"z":-2.154,"side":"l","isle":false,"gate":false},
     {"id":"stj","name":"St. John's","x":3.868,"z":-2.8,"side":"t","isle":false,"gate":false},
     {"id":"rey","name":"Reykjavík","x":5.718,"z":-4.625,"side":"t","isle":false,"gate":false},
-    {"id":"sou","name":"Southampton","x":6.976,"z":-3.023,"side":"r","isle":false,"gate":false},
+    {"id":"sou","name":"Southampton","x":6.976,"z":-3.023,"side":"tl","isle":false,"gate":false},
     {"id":"brg","name":"Bergen","x":7.418,"z":-4.25,"side":"r","isle":false,"gate":false},
     {"id":"lis","name":"Lisbon","x":6.493,"z":-2.05,"side":"r","isle":false,"gate":false},
     {"id":"azo","name":"Azores","x":5.44,"z":-2.014,"side":"b","isle":true,"gate":false},
