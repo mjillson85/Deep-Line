@@ -140,10 +140,10 @@ export class Board {
     const k = this.ctl = new MapControls(this.cam, R.domElement);
     Object.assign(k, { enableDamping: true, dampingFactor: .12, minDistance: 7, enableRotate: false, zoomToCursor: true });
     k.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
-    k.addEventListener('start', () => { this.fly = null; this.touched = true; });
+    this.lean = TILT; this.cine = !calm; k.addEventListener('start', () => { if (this.shot) return; this.fly = null; this.touched = true; });
     new ResizeObserver(() => this.resize()).observe(host);
     let down = null; const el = R.domElement;
-    el.addEventListener('pointerdown', (e) => { if (this.show) { this.show.t = 1; down = null; return; } down = down ? { many: true } : { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    el.addEventListener('pointerdown', (e) => { if (this.show || this.shot) { if (this.show) this.show.t = 1; this.endShot(); down = null; return; } down = down ? { many: true } : { x: e.clientX, y: e.clientY, t: performance.now() }; });
     addEventListener('pointercancel', () => { down = null; });
     el.addEventListener('pointerup', (e) => { const d = down; down = null; if (d && !d.many && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 9 && performance.now() - d.t < 600) this.pick(e); });
     el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !e.buttons) el.style.cursor = this.hit(e) === null ? 'grab' : 'pointer'; });
@@ -304,10 +304,26 @@ export class Board {
   }
   setInset(l, r, t = 0, b = 0) { const n = { l, r, t, b }; if (JSON.stringify(n) === JSON.stringify(this.inset)) return; this.inset = n; this.resize(); }
   home(now, all) { this.go(V(CX, 0, CZ), all ? this.far : this.start, TILT, now); this.touched = false; }
-  go(target, dist, tilt = TILT, now = false) {
-    const pos = V(target.x, Math.cos(tilt) * dist, target.z + Math.sin(tilt) * dist);
-    if (now || calm) { this.cam.position.copy(pos); this.ctl.target.copy(target); this.fly = null; this.ctl.update(); return; }
-    this.fly = { t: 0, p0: this.cam.position.clone(), t0: this.ctl.target.clone(), p1: pos, t1: target };
+  // Flat while the whole board is in view, so it reads like a map; the closer you get, the more the camera leans over, so the pieces stand up.
+  leanFor(dist) { return this.cine ? TILT + ((this.host.clientWidth < 700 ? .44 : .61) - TILT) * smooth(Math.max(0, Math.min(1, ((this.start || dist) / dist - 1.25) / 1.1))) : TILT; }
+  place(t, dist, lean) { this.lean = lean; this.ctl.target.copy(t); this.cam.position.set(t.x, t.y + Math.cos(lean) * dist, t.z + Math.sin(lean) * dist); }
+  get reach() { return this.cam.position.distanceTo(this.ctl.target); }
+  go(target, dist, tilt = this.leanFor(dist), now = false) {
+    if (now || calm) { this.place(target, dist, tilt); this.fly = null; this.ctl.update(); return; }
+    this.shot = null; this.fly = { t: 0, t0: this.ctl.target.clone(), d0: this.reach, l0: this.lean, t1: target, d1: dist, l1: tilt };
+  }
+  // A close-up: swoop in, follow `at` (0 to 1) for a while, then go back to where you were. A click ends it.
+  film(sec, at, lean = .61, back = true) {
+    if (!this.cine || calm || document.hidden) return false; const home = this.shot?.back || (this.fly ? { t: this.fly.t1.clone(), d: this.fly.d1 } : { t: this.ctl.target.clone(), d: this.reach });
+    this.fly = null; this.shot = { t: 0, sec, at, lean, back: back ? home : null, t0: this.ctl.target.clone(), d0: this.reach, l0: this.lean }; return true;
+  }
+  endShot() { const s = this.shot; this.shot = null; if (s?.back) this.go(s.back.t, s.back.d); }
+  closeUp(id) { const p = LINES[id].pts, t = Math.tan(this.cam.fov * Math.PI / 360), xs = p.map((q) => q.x), zs = p.map((q) => q.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), { w, h, H: all } = this.inner; return { t: V((x0 + x1) / 2, 0, (z0 + z1) / 2), d: Math.min(this.start * .8, Math.max(WRAP ? 10 : 8.5, (x1 - x0 + 1.6) / 2 / (t * w / all), (z1 - z0 + 1.6) / 2 / (t * h / all))) }; }
+  // Fly along a whole line of cables, end to end.
+  sweep(routes, sec) {
+    if (!routes.length) return false; const pts = routes.flatMap(([id, turned]) => (turned ? LINES[id].pts.slice().reverse() : LINES[id].pts)), far = [0]; for (let i = 1; i < pts.length; i++) far.push(far[i - 1] + pts[i].distanceTo(pts[i - 1])); const all = far.at(-1) || 1, d = WRAP ? 12.5 : 10;
+    const at = (k) => { const s = k * all; let i = 1; while (i < pts.length - 1 && far[i] < s) i++; return pts[i - 1].clone().lerp(pts[i], Math.max(0, Math.min(1, (s - far[i - 1]) / (far[i] - far[i - 1] || 1)))).setY(0); };
+    return this.film(sec, (k) => { const u = smooth(k), t = V(0, 0, 0); for (const o of [-.08, -.04, 0, .04, .08]) t.add(at(Math.max(0, Math.min(1, u + o)))); return { t: t.multiplyScalar(.2), d }; }, .7, false);
   }
   // Show these cities, zoomed as close as fits.
   focus(ids, covered = 0) {
@@ -350,15 +366,16 @@ export class Board {
       sh.position.set((sx * Math.cos(a) - sz * Math.sin(a)) / long, .012, (sx * Math.sin(a) + sz * Math.cos(a)) / wide); sh.renderOrder = 4; sh.name = 'shade'; b.add(sh); return b; });
     const pulse = this.spark(hex, .3), body = new THREE.Group(); body.add(tube, glow, ...beads); if (r.over) for (const o of [tube, glow]) o.material.clippingPlanes = this.clip; const all = this.copies(r, body), show = (f) => all.forEach((c) => c.children.slice(2).forEach((q, i) => { q.visible = f(i); })); g.add(...all, pulse); this.scene.add(g); let face = null;
     if (r.len > 1) { // the captain sits near the middle, but slides along the line to keep clear of ports and other captains
-      let best = null, high = -1; for (let i = 1; i < 2 * r.len; i++) { const t = i / (2 * r.len), p = L.pos(t).setY(.5), room = Math.min(.5, ...Object.values(this.lines).filter((o) => o.face && !o.cutNow).map((o) => Math.hypot(o.face.position.x - p.x, o.face.position.z - p.z)), ...CITIES.map((c) => Math.hypot(c.x - p.x, c.z - p.z) + .1)), k = room - .15 * Math.abs(t - .5); if (k > high) { high = k; best = p; best.room = room; } }
+      let best = null, high = -1; for (let i = 1; i < 2 * r.len; i++) { const t = i / (2 * r.len), p = L.pos(t).setY(.3), room = Math.min(.5, ...Object.values(this.lines).filter((o) => o.face && !o.cutNow).map((o) => Math.hypot(o.face.position.x - p.x, o.face.position.z - p.z)), ...CITIES.map((c) => Math.hypot(c.x - p.x, c.z - p.z) + .1)), k = room - .15 * Math.abs(t - .5); if (k > high) { high = k; best = p; best.room = room; } }
       if (best.room > .33) { face = this.token(seat); face.position.copy(best); g.add(face); }
     } const line = this.lines[r.id] = { g, L, pulse, face, off: (r.id * .37) % 1, y, hex, seat, tube, glow, beads, fresh: 0, over: r.over, room: long, lane: (other ? .27 : .33) * (r.len < 3 ? .92 : 1) }; pulse.visible = false; this.dim(line, !!this.cut?.[r.id]);
     if (!animate) { this.renderer.shadowMap.needsUpdate = true; return; }
+    const secs = .9 + r.len * .22, look = seat === this.me && r.len > 3 && !this.show && this.closeUp(r.id), wait = look && this.film(secs + 1.7, () => look) ? .55 : 0;
     let ship = shipModel(hex); if (sails(seat)) { ship = new THREE.Group(); const b = new THREE.Mesh(), z = fit(seat, .78, .36); dress(b, seat, { mine: seat === this.me }); b.scale.set(z.x, z.y, z.z); ship.add(b); } this.scene.add(ship); pulse.visible = false; if (face) face.visible = false; show(() => false); const ti = tube.geometry.index.count, gi = idx.length;
-    this.run(.9 + r.len * .22, (t) => {
+    this.run(secs, (t) => {
       const k = smooth(Math.min(1, t / .9)), p = L.pos(k), d = L.dir(k); ship.position.set(p.x, .2 + Math.sin(this.time * 7) * .012, p.z); ship.rotation.y = -Math.atan2(d.z, d.x); ship.scale.setScalar(1.25 * (t < .9 ? Math.min(1, t * 8) : (1 - t) * 10));
       tube.geometry.setDrawRange(0, Math.floor(N * k) * ti / N); rg.setDrawRange(0, Math.floor(N * k) * gi / N); show((i) => k > (i + .5) / r.len);
-    }, () => { this.scene.remove(ship); tube.geometry.setDrawRange(0, Infinity); rg.setDrawRange(0, Infinity); show(() => true); if (this.lines[r.id] === line) { line.fresh = this.time + 3.2; if (face) face.visible = !this.cut?.[r.id]; } this.renderer.shadowMap.needsUpdate = true; });
+    }, () => { this.scene.remove(ship); tube.geometry.setDrawRange(0, Infinity); rg.setDrawRange(0, Infinity); show(() => true); if (this.lines[r.id] === line) { line.fresh = this.time + 3.2; if (face) face.visible = !this.cut?.[r.id]; } this.renderer.shadowMap.needsUpdate = true; }, wait);
   }
   spark(hex, size) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: new THREE.Color(hex).lerp(new THREE.Color('#fff'), .3), transparent: true, depthTest: false, toneMapped: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(size); s.renderOrder = 4; return s; }
 
@@ -379,7 +396,7 @@ export class Board {
   // A leased cable carries the tenant's captain near its end.
   setLeases(list) {
     const key = JSON.stringify([list, this.faces]); if (!this.scene || (key === this.leaseKey && this.leaseOn === this.scene)) return; this.leaseKey = key; this.leaseOn = this.scene; if (this.leases) this.scene.remove(this.leases); const G = this.leases = new THREE.Group();
-    list.forEach(([id, seat], i) => { const o = this.token(seat), n = list.slice(0, i).filter(([k]) => k === id).length; o.scale.multiplyScalar(.74); o.position.copy(LINES[id].pos(n ? .8 : .22)).setY(.42); G.add(o); }); this.scene.add(G);
+    list.forEach(([id, seat], i) => { const o = this.token(seat), n = list.slice(0, i).filter(([k]) => k === id).length; o.scale.multiplyScalar(.74); o.position.copy(LINES[id].pos(n ? .8 : .22)).setY(.3); G.add(o); }); this.scene.add(G);
   }
   // Captains on the score track. They walk to a new score a space at a time and fan out when they share a space.
   setScores(scores, now = false) {
@@ -441,11 +458,11 @@ export class Board {
   cross(id) { const b = this.badge('M5 3l7 6 7-6 2 2-6 7 6 7-2 2-7-6-7 6-2-2 6-7-6-7z', '#c3212b', '#fff', .42 * (WRAP ? 1 : .9)); b.position.copy(LINES[id].pos(.5).setY(.32)); this.badges.add(b); }
   // The bite. Whoever sent it and whoever owns the cable get a closer look; a click skips it.
   bite(id, close) {
-    const S = this.scene, c = LINES[id].pos(.5), fish = makeShark(WRAP ? 1.5 : 1.35), view = close && this.cam.position.distanceTo(this.ctl.target) > 9 ? { p: this.cam.position.clone(), t: this.ctl.target.clone() } : null; S.add(fish); if (this.lines[id]?.face) this.lines[id].face.visible = false; let bit = false, wet = false;
-    if (view) this.go(V(c.x, 0, c.z - .55), WRAP ? 9.5 : 8.5);
+    const S = this.scene, c = LINES[id].pos(.5), fish = makeShark(WRAP ? 1.5 : 1.35); S.add(fish); if (this.lines[id]?.face) this.lines[id].face.visible = false; let bit = false, wet = false;
+    const look = { t: V(c.x, 0, c.z - .95), d: WRAP ? 10.4 : 9.6 }; if (this.film(SECONDS + .35, () => look, .5)) fish.userData.aim = .43; else if (close) { const back = { t: this.ctl.target.clone(), d: this.reach }; if (back.d > 9) { this.go(V(c.x, 0, c.z - .55), WRAP ? 9.5 : 8.5); this.run(SECONDS, () => {}, () => { if (this.scene === S) this.go(back.t, back.d); }); } }
     const chomp = () => { if (bit) return; bit = true; if (this.bitten === id) this.bitten = null; if (this.scene !== S) return; this.showCuts(); this.splash(c.x, c.z, 1.1, '#ffd9c9'); };
-    const a = { t: 0, sec: SECONDS, step: (t) => { attack(fish, c, t); if (t > .1 && !wet) { wet = true; this.splash(c.x, c.z - 1.1, 1); } if (t >= CHOMP) chomp(); if (t > .76 && wet !== 2) { wet = 2; this.splash(c.x, c.z - 1, .8); } }, done: () => { chomp(); if (this.scene === S && this.cut[id]) this.cross(id); S.remove(fish); this.show = null; if (view && this.scene === S) { this.fly = { t: 0, p0: this.cam.position.clone(), t0: this.ctl.target.clone(), p1: view.p, t1: view.t }; } } };
-    this.show = a; this.anims.add(a);
+    const a = { t: 0, sec: SECONDS, step: (t) => { attack(fish, c, t); if (t > .1 && !wet) { wet = true; this.splash(c.x, c.z - 1.1, 1); } if (t >= CHOMP) chomp(); if (t > .76 && wet !== 2) { wet = 2; this.splash(c.x, c.z - 1, .8); } }, done: () => { chomp(); if (this.scene === S && this.cut[id]) this.cross(id); S.remove(fish); this.show = null; } };
+    this.show = a; this.anims.add(a); const hid = CITIES.filter((k) => Math.hypot(k.x - c.x, k.z - c.z + 1) < 1.7).map((k) => this.city[k.id].label); for (const q of hid) q.material.opacity = 0; this.run(SECONDS * .8, () => {}, () => { for (const q of hid) q.material.opacity = 1; }); // no names across its face
   }
   splash(x, z, size, tint = '#ffffff') {
     const S = this.scene, drops = Array.from({ length: 16 }, (_, i) => { const k = this.spark(i % 3 ? '#ffffff' : tint, .3 * size), a = i * 2.4; k.userData = { x: Math.cos(a) * (.5 + (i % 5) * .22), z: Math.sin(a) * (.5 + (i % 4) * .22), up: 1.3 + (i % 6) * .3 }; S.add(k); return k; });
@@ -456,7 +473,7 @@ export class Board {
     if (!path?.length || calm) return; const s = [0, 1, 2, 3, 4].map((i) => { const k = this.spark(hex, .75 - i * .12); this.scene.add(k); return k; }), total = path.length;
     this.run(.55 * total + .5, (t) => s.forEach((k, i) => { const u = Math.max(0, Math.min(total - 1e-4, t * (total + .3) - i * .06)), n = Math.floor(u), { city, route } = path[n], f = ROUTES[route].a === city ? u - n : 1 - (u - n); k.position.copy(LINES[route].pos(f).setY(.24)); k.material.opacity = t > .94 ? (1 - t) * 16 : 1; }), () => s.forEach((k) => this.scene.remove(k)));
   }
-  run(sec, step, done) { this.anims.add({ t: 0, sec, step, done }); }
+  run(sec, step, done, wait = 0) { this.anims.add({ t: -wait / sec, sec, step, done }); }
   get busy() { return this.anims.size > 0; }
 
   // Colour the cities you have business with, and optionally arc between two of them.
@@ -474,10 +491,12 @@ export class Board {
 
   frame(dt) {
     this.time += dt; const T = this.time; this.walk(dt);
-    for (const a of this.anims) { a.t += dt / a.sec; a.step(Math.min(1, a.t)); if (a.t >= 1) { this.anims.delete(a); a.done?.(); } }
-    if (this.fly) { const f = this.fly; f.t = Math.min(1, f.t + dt / .7); const k = smooth(f.t); this.cam.position.lerpVectors(f.p0, f.p1, k); this.ctl.target.lerpVectors(f.t0, f.t1, k); if (f.t >= 1) this.fly = null; }
+    for (const a of this.anims) { a.t += dt / a.sec; a.step(Math.max(0, Math.min(1, a.t))); if (a.t >= 1) { this.anims.delete(a); a.done?.(); } }
+    if (this.shot) { const f = this.shot; f.t += dt; const a = f.at(Math.max(0, Math.min(1, (f.t - .5) / Math.max(.1, f.sec - .5)))), k = smooth(Math.min(1, f.t / .8)); this.place(f.t0.clone().lerp(a.t, k), f.d0 + (a.d - f.d0) * k, f.l0 + (f.lean - f.l0) * k); if (f.t >= f.sec) this.endShot(); }
+    else if (this.fly) { const f = this.fly; f.t = Math.min(1, f.t + dt / .8); const k = smooth(f.t); this.place(f.t0.clone().lerp(f.t1, k), f.d0 + (f.d1 - f.d0) * k, f.l0 + (f.l1 - f.l0) * k); if (f.t >= 1) this.fly = null; }
+    else { const d = this.reach; this.place(this.ctl.target, d, this.lean + (this.leanFor(d) - this.lean) * (1 - Math.exp(-dt * 7))); }
     // Zoomed right out the board sits square in the middle; the closer you are, the further you can slide.
-    const g = this.ctl.target, k = this.fly ? 1 : Math.max(0, Math.min(1, (1 - this.cam.position.distanceTo(g) / this.far) * 2.2)), hold = (v, m, half) => Math.max(m - half * k, Math.min(m + half * k, v)), d = V(hold(g.x, CX, W / 2) - g.x, -g.y, hold(g.z, CZ, H / 2) - g.z); g.add(d); this.cam.position.add(d); this.ctl.update();
+    const g = this.ctl.target, k = this.fly || this.shot ? 1 : Math.max(0, Math.min(1, (1 - this.cam.position.distanceTo(g) / this.far) * 2.2)), hold = (v, m, half) => Math.max(m - half * k, Math.min(m + half * k, v)), d = V(hold(g.x, CX, W / 2) - g.x, -g.y, hold(g.z, CZ, H / 2) - g.z); g.add(d); this.cam.position.add(d); this.ctl.update();
     if (!calm) {
       this.ripple.offset.set(Math.sin(T * .12) * .06 + T * .004, T * .008);
       for (const id of this.ready) this.placeSlots(ROUTES[id], .06 + .05 * Math.sin(T * 4 - ROUTES[id].id));

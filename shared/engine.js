@@ -281,3 +281,11 @@ export function longestLine(owner, seat, ROUTES) {
   for (const c in at) walk(c, 0);
   return best;
 }
+// The same line, as [route, walked from its far end?] steps in order, for the camera to follow.
+export function longestPath(owner, seat, ROUTES) {
+  const mine = ROUTES.filter((r) => owner[r.id] === seat), at = {}, used = new Set(), path = []; let best = 0, out = [];
+  for (const r of mine) { (at[r.a] ||= []).push(r); (at[r.b] ||= []).push(r); }
+  const walk = (c, len) => { if (len > best) { best = len; out = path.slice(); } for (const r of at[c]) if (!used.has(r.id)) { used.add(r.id); path.push([r.id, r.a !== c]); walk(r.a === c ? r.b : r.a, len + r.len); path.pop(); used.delete(r.id); } };
+  for (const c in at) walk(c, 0);
+  return out;
+}

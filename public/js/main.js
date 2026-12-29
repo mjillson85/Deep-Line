@@ -7,7 +7,7 @@ import { art } from './art.js';
 import { captain, CAPTAINS } from './captains.js';
 import { mapOf } from '../../shared/maps.js';
 import { CHOMP, SECONDS } from './shark.js';
-import { Game, guardCost, MEND, LEASES, LEASE, penalty, FLUSH, TRADE, QUIET_ROUNDS, gapFor, cableFor, DRAW, COLORS, SHIP, ROUTE_POINTS, LONGEST_BONUS, linePath } from '../../shared/engine.js';
+import { Game, guardCost, MEND, LEASES, LEASE, penalty, FLUSH, TRADE, QUIET_ROUNDS, gapFor, cableFor, DRAW, COLORS, SHIP, ROUTE_POINTS, LONGEST_BONUS, linePath, longestPath } from '../../shared/engine.js';
 import { RACE, RACE_POINTS, CONTINENT } from '../../shared/continents.js';
 
 let M, ROUTES, CONTRACTS, CITY; // the map in play
@@ -25,6 +25,7 @@ const mini = (id) => { const k = CONTRACTS[id], a = CITY[k.a], b = CITY[k.b], B 
 const MOUSE = matchMedia('(pointer:fine)').matches, TAP = MOUSE ? 'Click' : 'Tap', tap = TAP.toLowerCase(), DESKTOP = window.deeplineApp || null; // the Windows app adds its own full screen and quit
 let ses = null, v = null, seen = 0, arc = null, sheetKind = null, picks = new Set(), chat = [], unread = 0, sayTimer = 0, busySend = false, lastDraw = 0;
 let board; try { board = new Board($('sea')); } catch (e) { $('start').innerHTML = '<p>This browser can\'t draw 3D, so the game can\'t start. Try Chrome, Edge or Safari, and check that hardware acceleration is turned on.</p>'; throw e; }
+const cine = () => { board.cine = store.get('deepline.camera') !== 'off' && !matchMedia('(prefers-reduced-motion:reduce)').matches; }; cine();
 function useMap(id) { if (M?.id === id) return; M = mapOf(id); ({ ROUTES, CONTRACTS, CITY } = M); if (!$(`mini-${id}`)) { const B = M.BOUNDS; $('mini').insertAdjacentHTML('beforeend', `<g id="mini-${id}"><rect x="${B.x0}" y="${B.z0}" width="${B.x1 - B.x0}" height="${B.z1 - B.z0}" fill="#1a5fae"/><path fill="#8dbb62" d="${M.LAND.map((p) => 'M' + p.join(' ') + 'z').join('')}"/></g>`); } board.load(id); fit(); }
 window.deepline = { board, get view() { return v; }, get session() { return ses; } }; // handy in the console
 
@@ -138,6 +139,7 @@ const scores = () => tally || v.players.map((p) => p.score);
 function showdown() {
   const R = v.results, steps = [], own = (seat) => (seat === v.you?.seat ? 'Your' : `${v.players[seat].name}${v.players[seat].name.endsWith('s') ? "'" : "'s"}`); closeSheet(); board.home(); showOn = true;
   for (const x of [...R].sort((a, b) => tally[a.seat] - tally[b.seat])) for (const c of [...x.contracts].sort((a, b) => CONTRACTS[a.id].pts - CONTRACTS[b.id].pts)) steps.push({ seat: x.seat, c });
+  let crowned = false; const tour = (seat, sec) => board.sweep(longestPath(v.owner.map((o, i) => (v.cut?.[i] ? -1 : o)), seat, ROUTES), sec);
   const best = R.filter((x) => x.bonus), quick = steps.length > 14 ? 1250 : 1600;
   const card = (seat, title, line, pts) => { $('reveal').hidden = false; $('reveal').style.setProperty('--c', PLAYER[seat]); $('reveal').className = pts > 0 ? 'up' : pts < 0 ? 'down' : ''; $('reveal').innerHTML = `<i>${captain(v.players[seat].face ?? seat)}</i><p><small>${esc(title)}</small><b>${esc(line)}</b></p><strong>${pts > 0 ? '+' : pts < 0 ? '−' : ''}${Math.abs(pts)}</strong><button data-do="skip">Skip</button>`; };
   const add = (seat, n) => { tally = tally.map((t, i) => (i === seat ? t + n : t)); board.setScores(tally); plates(); };
@@ -145,8 +147,9 @@ function showdown() {
     if (!showOn || v?.phase !== 'over') return;
     const s = steps.shift();
     if (s) { const k = CONTRACTS[s.c.id], pts = s.c.done ? k.pts : -penalty(k.pts); board.spotlight(s.seat); board.mark(new Set(), new Set(), [[k.a, k.b, s.c.done ? '#3fe0a6' : '#ff4d3d']]); card(s.seat, `${own(s.seat)} contract${s.c.done ? '' : ' was never connected'}`, `${name(k.a)} to ${name(k.b)}`, pts); add(s.seat, pts); sound(s.c.done ? 'live' : 'cut'); showTimer = setTimeout(next, quick); return; }
-    const b = best.shift(); if (b) { board.mark(new Set(), new Set()); board.spotlight(b.seat); card(b.seat, `${own(b.seat)} longest line`, `${b.longest} sections without a break`, b.bonus); add(b.seat, b.bonus); sound('guard'); showTimer = setTimeout(next, 2400); return; }
-    endShow(); results(); sound('win');
+    const b = best.shift(); if (b) { board.mark(new Set(), new Set()); board.spotlight(b.seat); card(b.seat, `${own(b.seat)} longest line`, `${b.longest} sections without a break`, b.bonus); add(b.seat, b.bonus); sound('guard'); showTimer = setTimeout(next, tour(b.seat, 4.4) ? 4600 : 2400); return; }
+    if (!crowned) { crowned = true; const w = R[0], tied = R.filter((x) => x.win).length > 1; if (!best.length && !R[0].bonus && !tied && tour(w.seat, 5)) { board.spotlight(w.seat); card(w.seat, 'The winner', w.seat === v.you?.seat ? 'You, with this network' : `${v.players[w.seat].name}, with this network`, 0); $('reveal').querySelector('strong').textContent = w.total; showTimer = setTimeout(next, 5200); return; } }
+    endShow(); board.home(); results(); sound('win');
   };
   next();
 }
@@ -375,12 +378,12 @@ const isFull = () => (DESKTOP ? DESKTOP.isFull() : !!document.fullscreenElement)
 function settingsSheet() {
   const pick = (k, label, opts, on) => `<div class="opt"><span>${label}</span><div>${opts.map(([v2, t]) => `<button class="alt" data-set="${k}" data-val="${v2}" aria-pressed="${v2 === on}">${t}</button>`).join('')}</div></div>`;
   sheet('settings', `${X}<h2 style="padding-right:48px">Settings</h2>${range('fx', 'Sound effects', sound.on ? sound.vol : 0)}${range('sea', 'Ocean sound', sound.sea ? sound.seaVol : 0)}
-  ${document.documentElement.requestFullscreen || DESKTOP ? pick('full', 'Display', [['0', 'Window'], ['1', 'Full screen']], isFull() ? '1' : '0') : ''}${pick('pace', 'Computer rivals', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], store.get('deepline.pace') || 'normal')}${pick('tips', 'First-game tips', [['1', 'On'], ['0', 'Off']], store.get('deepline.tips') === 'off' ? '0' : '1')}
+  ${document.documentElement.requestFullscreen || DESKTOP ? pick('full', 'Display', [['0', 'Window'], ['1', 'Full screen']], isFull() ? '1' : '0') : ''}${pick('pace', 'Computer rivals', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], store.get('deepline.pace') || 'normal')}${pick('camera', 'Camera', [['1', 'Leans in'], ['0', 'Always flat']], store.get('deepline.camera') === 'off' ? '0' : '1')}${pick('tips', 'First-game tips', [['1', 'On'], ['0', 'Off']], store.get('deepline.tips') === 'off' ? '0' : '1')}
   <div class="row">${ses?.online ? '<button class="alt" data-do="devices">Camera and mic</button>' : ''}<button class="alt" data-do="credits">Credits</button></div>${MOUSE ? '<p class="tiny">Esc opens the menu or closes a panel. F11 switches full screen.</p>' : ''}`);
 }
 async function change(k, val) {
   if (k === 'full') { if (DESKTOP) await DESKTOP.setFull(val === '1'); else if (val === '1') await document.documentElement.requestFullscreen().catch(() => {}); else await document.exitFullscreen().catch(() => {}); }
-  if (k === 'pace') store.set('deepline.pace', val); if (k === 'tips') { store.set('deepline.tips', val === '1' ? null : 'off'); if (val === '1') TIPS.forEach(([id]) => store.set('deepline.tip.' + id, null)); else $('coach').hidden = true; }
+  if (k === 'pace') store.set('deepline.pace', val); if (k === 'camera') { store.set('deepline.camera', val === '1' ? null : 'off'); cine(); board.endShot(); } if (k === 'tips') { store.set('deepline.tips', val === '1' ? null : 'off'); if (val === '1') TIPS.forEach(([id]) => store.set('deepline.tip.' + id, null)); else $('coach').hidden = true; }
   if (sheetKind === 'settings') settingsSheet();
 }
 function creditsSheet() {
@@ -433,7 +436,7 @@ function onlineSheet() { sheet('online', `${X}<h2>Play online</h2><input id="nic
 const val = (n, d) => document.querySelector(`input[name=${n}]:checked`)?.value || d;
 const DO = {
   letgo: () => { closeSheet(); send({ type: 'done' }); },
-  skip: () => { endShow(); results(); sound('win'); }, race: () => raceSheet(),
+  skip: () => { endShow(); board.home(); results(); sound('win'); }, race: () => raceSheet(),
   history: historySheet,
   aim: aimSheet, devices: () => devicesSheet(), cam: () => media('cam'), mic: () => media('mic'),
   close: shut,

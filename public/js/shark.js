@@ -31,6 +31,6 @@ export function attack(shark, c, t) {
   const { lean, body, size } = shark.userData, up = smooth(part(t, .12, .34)), hang = part(t, .34, .52), down = part(t, .52, CHOMP), away = part(t, .74, 1), d = down * down;
   const back = .8 * size * (1 - part(t, 0, .34) * .3) * (1 - d * .06), high = up * 1.5 * (1 - d) + .3;
   shark.rotation.y = -Math.PI / 2; shark.position.set(c.x + (t > CHOMP && t < .74 ? Math.sin(t * 190) * .05 : 0), high - away * 1.1, c.z - back - away * .5);
-  lean.rotation.z = up * 1.42 * (1 - d) - d * .16 * (1 - away) + away * -.5; lean.rotation.x = t > CHOMP && t < .74 ? 1.15 + Math.sin(t * 150) * .3 * (1 - part(t, CHOMP, .74)) : t >= .74 ? 1.15 * (1 - away) : Math.sin(hang * Math.PI * 2) * .13 + d * 1.15; // rolls on its side, so you see the teeth close
+  lean.rotation.z = up * (1.42 - (shark.userData.aim || 0)) * (1 - d) - d * .16 * (1 - away) + away * -.5; lean.rotation.x = t > CHOMP && t < .74 ? 1.15 + Math.sin(t * 150) * .3 * (1 - part(t, CHOMP, .74)) : t >= .74 ? 1.15 * (1 - away) : Math.sin(hang * Math.PI * 2) * .13 + d * 1.15; // rolls on its side, so you see the teeth close
   body.scale.setScalar(size * (.8 + up * .7 + Math.sin(hang * Math.PI) * .15 - away * .45));
 }
