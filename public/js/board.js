@@ -84,7 +84,7 @@ function seaTexture() {
 // Landmarks look like die-cut pieces: the picture with a cream edge and a soft shadow.
 function sticker(im) { // painted onto the map: a soft shadow on the ground, warm ink, a thin dark edge, no white cut-out line
   const edge = canvas(512, 512, (g) => { for (let i = 0; i < 16; i++) g.drawImage(im, 16 + Math.cos(i * Math.PI / 8) * 2.4, 16 + Math.sin(i * Math.PI / 8) * 2.4, 480, 480); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#33220f'; g.fillRect(0, 0, 512, 512); });
-  return tex(canvas(512, 512, (g) => { g.save(); g.filter = 'blur(9px)'; g.globalAlpha = .5; g.drawImage(edge, 11, 14); g.restore(); g.globalAlpha = .8; g.drawImage(edge, 0, 0); g.globalAlpha = 1; g.filter = 'sepia(.14) saturate(1.12) contrast(1.1)'; for (const _ of [1, 2]) g.drawImage(im, 16, 16, 480, 480); }));
+  return tex(canvas(512, 512, (g) => { g.save(); g.filter = 'blur(9px)'; g.globalAlpha = .5; g.drawImage(edge, 11, 14); g.restore(); g.globalAlpha = .8; g.drawImage(edge, 0, 0); g.globalAlpha = 1; g.filter = 'saturate(1.1) contrast(1.06) brightness(1.04)'; for (const _ of [1, 2]) g.drawImage(im, 16, 16, 480, 480); }));
 }
 const glowTex = () => tex(canvas(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.25, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }));
 
