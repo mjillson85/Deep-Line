@@ -78,7 +78,7 @@ mia|Miami|-79.6|25.8|l
 nol|New Orleans|-89.4|28.6|t
 nyc|New York|-73.2|40|l
 stj|St. John's|-52|47.3|t
-rey|Reykjavík|-22.8|63.6|t
+rey|Reykjavík|-22.4|62.65|t
 sou|Southampton|-3|49.6|tl
 brg|Bergen|4.4|60.5|r
 lis|Lisbon|-9.9|38.6|r
@@ -91,7 +91,7 @@ cpt|Cape Town|18|-34.5|t
 mom|Mombasa|40.2|-4.2|l
 mru|Mauritius|57.5|-20.2|t|i
 mus|Muscat|59.4|23.4|l`,
-  drawn: { 'brg-sou': { via: [[4.6, 57.2], [3.7, 54.6], [3.1, 52.2], [.9, 50.1]], len: 3, count: 4 } },
+  drawn: { 'rey-brg': { via: [[-9, 62.35]], len: 3, count: 3 }, 'brg-sou': { via: [[4.6, 57.2], [3.7, 54.6], [3.1, 52.2], [.9, 50.1]], len: 3, count: 4 } },
   edges: `nyc-stj mia-nyc sju-nyc sju-mia mia-nol ccs-sju ccs-pan mia-pan nyc-azo stj-sou stj-azo stj-rey rey-brg brg-sou sou-lis lis-azo*2 lis-can azo-can can-dak can-sju sju-dak dak-lag dak-rec*2 rec-lag ccs-rec rec-rio rio-bue bue-hor bue-cpt rio-cpt*2 rio-lua lag-lua lua-cpt hor-cpt val-hor lim-val pan-lim pan-gal gal-lim gal-aca aca-pan aca-sfo sfo-sea sea-anc anc-tyo sea-tyo sfo-hnl*2 sea-hnl hnl-tyo*2 hnl-aca hnl-tah hnl-fij hnl-gum*2 gum-tyo gum-hkg gum-fij tyo-sha sha-hkg hkg-mnl mnl-jkt jkt-drw*2 jkt-per  cmb-bom per-syd*2 syd-akl*2 syd-fij akl-fij akl-tah fij-tah tah-eas tah-gal eas-gal eas-lim eas-val akl-hor^8 cpt-mom cpt-mru mru-mom mom-mus mom-bom mus-bom mru-cmb`,
   contracts: `nyc-sou nyc-tyo nyc-rio nyc-lag sfo-syd sfo-hkg sfo-sju sea-mnl sea-akl anc-gum anc-lim mia-lis mia-cpt mia-hnl mia-sou nol-dak stj-can stj-brg rey-sju rey-dak sou-rec sou-cpt lis-rio lis-pan azo-lag brg-can lua-bue lag-bom rio-mom bue-mru val-syd val-pan hor-lag lim-hnl lim-akl gal-tyo aca-fij aca-hor eas-hnl tah-drw tah-aca hnl-hkg hnl-jkt fij-per akl-hkg syd-tyo lag-cmb drw-sha per-gum jkt-tyo cmb-mus jkt-fij bom-cpt sha-per tyo-aca mus-cpt mru-lag bom-lua can-ccs rio-cmb`,
   places: [['North America', -97, 54, .8], ['South America', -56, -17, .66], ['Africa', 20, 20, .8], ['Europe', 27, 47.8, .7], ['Asia', 108, 54.5, 1], ['Australia', 133.5, -20.5, .66], ['Greenland', -45.5, 67.1, .6], ['Pacific Ocean', -126, 6, 1.25], ['Atlantic Ocean', -19, -45.5, .9], ['Indian Ocean', 70, -38, .8]] };
@@ -192,6 +192,24 @@ for (const e of E) {
   }
   if (e.twin) { const n = R.length; R[n - 1].twin = n - 2; R[n - 2].twin = n - 1; }
 }
+
+// ---- aim the ends: a line should point at its port, not slide in past it ----
+const pairs = (r) => { const p = []; for (let i = 0; i < r.path.length; i += 2) p.push([r.path[i], r.path[i + 1]]); return p; };
+const strip = (p) => { const L = lenOf(p), q = resample(p, .03), o = []; let s = 0; for (let i = 1; i < q.length; i++) { const dx = q[i][0] - q[i - 1][0], dz = q[i][1] - q[i - 1][1], d = Math.hypot(dx, dz) || 1; s += d; if (s < .15 || s > L - .15) continue; for (const w of [-.09, 0, .09]) o.push([q[i][0] - dz / d * w, q[i][1] + dx / d * w]); } return o; };
+const cost = (o, others) => { let wet = 0, hit = 0; for (const q of o) { if (land[id(...cell(...q))]) wet++; for (const k of others) if (k.some((b) => Math.hypot(q[0] - b[0], q[1] - b[1]) < .045)) hit++; } return [wet, hit]; };
+const strips = R.map((r) => strip(pairs(r))); let aimed = 0;
+for (const r of R) { if (r.twin !== null || r.over) continue;
+  for (const end of [0, 1]) {
+    let p = resample(pairs(r), .04); if (end) p.reverse(); const at = (d) => p[Math.min(p.length - 1, Math.round(d / lenOf(p) * (p.length - 1)))], P = p[0], a = at(.2), b = at(.45), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    if (Math.abs((b[0] - a[0]) * (a[1] - P[1]) - (b[1] - a[1]) * (a[0] - P[0])) / L < .075) continue;
+    const near = strips.filter((_, i) => i !== r.id && R[i] && [R[i].a, R[i].b].some((c) => c === r.a || c === r.b)), was = cost(strips[r.id], near); let best = null;
+    for (const reach of [.95, .75, .55]) for (const k of [1, .7, .45]) { if (best || reach > lenOf(p) * .5) continue;
+      const Q = at(reach), T = at(Math.min(lenOf(p), reach + .12)), tx = T[0] - Q[0], tz = T[1] - Q[1], tl = Math.hypot(tx, tz) || 1, M = [Q[0] - tx / tl * reach * .42, Q[1] - tz / tl * reach * .42]; let run = 0;
+      const q = p.map((c, i) => { if (i) run += Math.hypot(c[0] - p[i - 1][0], c[1] - p[i - 1][1]); if (run >= reach) return c; const t = run / reach, B = [0, 1].map((d) => (1 - t) ** 2 * P[d] + 2 * t * (1 - t) * M[d] + t * t * Q[d]); return [c[0] + (B[0] - c[0]) * k, c[1] + (B[1] - c[1]) * k]; });
+      const now = cost(strip(q), near); if (now[0] <= was[0] && now[1] <= was[1]) best = q; }
+    if (best) { if (end) best.reverse(); r.path = resample(best, .08).flat().map(r3); strips[r.id] = strip(pairs(r)); aimed++; }
+  } }
+console.log('ends aimed', aimed);
 
 // ---- checks ----
 const boxes = R.map((r) => { const p = []; for (let i = 0; i < r.path.length; i += 2) p.push([r.path[i], r.path[i + 1]]); const L = lenOf(p), t = .15 / L, q = resample(p, .01), at = (u) => q[Math.round((t + (1 - 2 * t) * u) * (q.length - 1))], o = [];
