@@ -1,6 +1,6 @@
 // Screens, cards and turn flow. The board draws the sea; the session decides what is true.
 import { Board } from './board.js';
-import { LocalSession, OnlineSession, store, SERVER } from './session.js';
+import { LocalSession, OnlineSession, store, PACE, SERVER } from './session.js';
 import { PLAYER, CARD, TROUBLE } from './look.js';
 import { sound } from './sound.js';
 import { art } from './art.js';
