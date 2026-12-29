@@ -7,8 +7,8 @@ let win = null; const file = () => path.join(app.getPath('userData'), 'window.js
 const saved = () => { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return {}; } };
 const save = () => { if (!win) return; try { fs.writeFileSync(file(), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized(), full: win.isFullScreen() })); } catch { /* not worth stopping for */ } };
 
-// The game used to be called Deep Line: bring that copy's saves and settings along.
-try { const now = app.getPath('userData'), was = path.join(app.getPath('appData'), 'Deep Line'); if (now !== was && !fs.existsSync(now) && fs.existsSync(was)) fs.renameSync(was, now); } catch { /* start fresh */ }
+// The game used to be called Deep Line. Anyone who played that copy keeps using its folder, so their saves and settings are still there.
+{ const was = path.join(app.getPath('appData'), 'Deep Line'); if (fs.existsSync(path.join(was, 'Local Storage'))) app.setPath('userData', was); }
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.setAppUserModelId('com.sharksandcables.game'); // Windows needs no menu bar. A Mac does: without one, Cmd+Q and copy and paste don't work.
