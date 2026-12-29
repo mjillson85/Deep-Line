@@ -142,9 +142,10 @@ export class Board {
     k.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
     this.lean = TILT; this.cine = !calm; k.addEventListener('start', () => { if (this.shot) return; this.fly = null; this.touched = true; });
     new ResizeObserver(() => this.resize()).observe(host);
-    let down = null; const el = R.domElement;
-    el.addEventListener('pointerdown', (e) => { if (this.show || this.shot) { if (this.show) this.show.t = 1; this.endShot(); down = null; return; } down = down ? { many: true } : { x: e.clientX, y: e.clientY, t: performance.now() }; });
-    addEventListener('pointercancel', () => { down = null; });
+    let down = null, turn = null; const el = R.domElement; el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('pointerdown', (e) => { if (this.show || this.shot) { if (this.show) this.show.t = 1; this.endShot(); down = null; return; } if (e.pointerType === 'mouse' && e.button === 2) { down = null; turn = { y: e.clientY, from: this.lean }; el.setPointerCapture?.(e.pointerId); return; } down = down ? { many: true } : { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    addEventListener('pointercancel', () => { down = turn = null; }); addEventListener('pointerup', (e) => { if (e.button === 2) turn = null; });
+    el.addEventListener('pointermove', (e) => { if (turn) { this.fly = null; this.touched = true; this.hand = Math.max(TILT, Math.min(.95, turn.from + (turn.y - e.clientY) * .004)); } });
     el.addEventListener('pointerup', (e) => { const d = down; down = null; if (d && !d.many && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 9 && performance.now() - d.t < 600) this.pick(e); });
     el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !e.buttons) el.style.cursor = this.hit(e) === null ? 'grab' : 'pointer'; });
     let last = performance.now(); const loop = (now) => { requestAnimationFrame(loop); if (document.hidden || this.paused || !this.scene) { last = now; return; } this.frame(Math.max(0, Math.min(.05, (now - last) / 1000))); last = now; }; requestAnimationFrame(loop);
@@ -303,9 +304,11 @@ export class Board {
     if (!this.touched) this.home(true);
   }
   setInset(l, r, t = 0, b = 0) { const n = { l, r, t, b }; if (JSON.stringify(n) === JSON.stringify(this.inset)) return; this.inset = n; this.resize(); }
-  home(now, all) { this.go(V(CX, 0, CZ), all ? this.far : this.start, TILT, now); this.touched = false; }
+  home(now, all) { this.hand = null; this.go(V(CX, 0, CZ), all ? this.far : this.start, TILT, now); this.touched = false; }
   // Flat while the whole board is in view, so it reads like a map; the closer you get, the more the camera leans over, so the pieces stand up.
-  leanFor(dist) { return this.cine ? TILT + ((this.host.clientWidth < 700 ? .44 : .61) - TILT) * smooth(Math.max(0, Math.min(1, ((this.start || dist) / dist - 1.25) / 1.1))) : TILT; }
+  // Hold the right mouse button and drag to tilt it yourself; it stays that way until you go back to the whole map.
+  leanFor(dist) { return this.hand ?? this.autoLean(dist); }
+  autoLean(dist) { return this.cine ? TILT + ((this.host.clientWidth < 700 ? .44 : .61) - TILT) * smooth(Math.max(0, Math.min(1, ((this.start || dist) / dist - 1.25) / 1.1))) : TILT; }
   place(t, dist, lean) { this.lean = lean; this.ctl.target.copy(t); this.cam.position.set(t.x, t.y + Math.cos(lean) * dist, t.z + Math.sin(lean) * dist); }
   get reach() { return this.cam.position.distanceTo(this.ctl.target); }
   go(target, dist, tilt = this.leanFor(dist), now = false) {
