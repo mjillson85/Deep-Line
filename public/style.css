@@ -109,7 +109,6 @@ body.pano{
  #turn{grid-column:auto;flex-wrap:wrap;gap:6px}#status{flex:1 0 100%;font-size:17px;padding:0}#turn>button{flex:1;padding:4px 6px;font-size:13px}#log{display:block}
  .card{height:clamp(58px,9.5vh,84px)}#hand{align-self:stretch}.chip{height:auto;max-width:none;flex-direction:column;gap:3px;line-height:1;font-size:19px}
  #alerts{position:absolute;left:0;bottom:calc(100% + 8px)}#alerts button{box-shadow:0 6px 16px #0009}
- &.open #dock{right:calc(clamp(300px,26vw,400px) + 24px)}
  #tools{left:68px;right:auto;top:12px;bottom:auto}#say{left:var(--col);right:0;top:6px}#omen{top:5px;min-height:36px}
 }
 
@@ -127,7 +126,6 @@ body.pano{
 @media(max-width:430px){.suit{width:17px;height:17px;left:1px;top:1px;border-radius:5px}.suit svg{width:10px}.card{border-width:2px}.card.pile b{font-size:13px;padding:2px 0;letter-spacing:-.02em}}
 body.side{#dock{grid-auto-rows:max-content}#market{grid-template-columns:repeat(4,minmax(0,1fr))}#market>:nth-child(5){grid-column:auto}#market>.pile{grid-column:auto}.card{height:clamp(72px,12.5vh,108px)}.chip{height:clamp(44px,7vh,64px)}}
 body.pano{.card{height:clamp(80px,13.5vh,122px)}.chip{height:auto}}
-body.pano.open{#dock{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}#turn{grid-column:1/-1;flex-wrap:nowrap}#status{flex:1 1 auto}#turn>button{flex:0 0 auto;padding:4px 14px}.card{height:clamp(74px,12vh,104px)}.card.pile b{letter-spacing:-.03em}}
 body .chip .art,body .card .art{width:100%!important;height:100%!important;filter:none;left:0;top:0}
 .ticket.has{grid-template-columns:auto minmax(0,1fr) auto}.ticket .mini{width:88px;height:42px}.ticket .mini.sq{width:50px;height:51px}
 .card.pile b{white-space:nowrap;letter-spacing:-.02em}@media(max-width:1500px){.card.pile b{font-size:11.5px}.card.pile small{font-size:12px}}
@@ -148,12 +146,10 @@ body .chip{flex:0 1 74px;overflow:visible;border-radius:10px;border:0;filter:non
 body:is(.side,.pano) #dock{box-shadow:none;background:none;padding:0}
 body.side{#dock{gap:10px}#turn{padding:12px}#market{gap:6px}#hand{display:flex;flex-wrap:wrap;gap:12px 14px;justify-content:flex-start;min-height:72px}.chip{flex:0 0 58px;height:clamp(64px,10vh,82px)}}
 body.pano{#dock{grid-template-columns:minmax(210px,.72fr) minmax(0,1.5fr) minmax(0,1.5fr);gap:10px;align-items:stretch}#turn{align-content:center}#hand{height:clamp(76px,12.5vh,114px)}.card{height:clamp(76px,12.5vh,114px)}body .chip,.chip{height:auto;flex:0 1 82px}}
-body.pano.open #dock{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
 #market>.pile:last-child{margin-left:5px}
 body.side{#hand{gap:12px 10px}.chip{flex:0 0 calc((100% - 44px)/5);max-width:58px}}
 /* World: your hand on the left, whose turn it is in the middle, the tray on the right */
 body.pano{#dock{grid-template-columns:minmax(0,1.5fr) minmax(210px,.72fr) minmax(0,1.5fr)}#own{order:1}#turn{order:2;text-align:center}#draw{order:3}}
-body.pano.open{#dock{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}#turn{order:0;text-align:left}}
 
 /* choose your captain */
 .faces{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}.faces button{aspect-ratio:1;border-radius:10px;overflow:hidden;border:3px solid #ffffff2e;opacity:.72}.faces button[aria-pressed=true]{border-color:var(--buoy);opacity:1;transform:scale(1.1)}.faces .cap{width:100%;height:100%;stroke:none}
@@ -287,9 +283,8 @@ body.pano #turn>button:not(.go){flex:1.25 1 0!important}body.pano #log{flex:.6 1
  body.side #dock{bottom:auto!important;max-height:calc(100% - 24px)}
  body.side #dock>*+*:not(:empty){border-top:1px solid #c9a24a59!important}
  body.pano #own,body.pano #draw,body.pano #turn{padding:9px 13px 11px!important}
- body.pano:not(.open) #turn{border:solid #c9a24a59!important;border-width:0 1px!important}
- body.pano:not(.open) #dock{grid-template-columns:minmax(0,1.35fr) minmax(246px,.76fr) minmax(0,1.5fr)}
- body.pano.open #turn{border-bottom:1px solid #c9a24a59!important}body.pano.open #draw{border-left:1px solid #c9a24a59!important}
+ body.pano.pano #turn{border:solid #c9a24a59!important;border-width:0 1px!important}
+ body.pano.pano #dock{grid-template-columns:minmax(0,1.35fr) minmax(246px,.76fr) minmax(0,1.5fr)}
  body.pano #alerts{bottom:calc(100% + 16px)!important}
 }
 @media(min-width:820px) and (max-width:1600px) and (min-height:501px){body.pano #turn>button{padding:4px 3px!important;line-height:1.15}body.pano #turn{gap:5px}}
@@ -298,8 +293,8 @@ body.pano #turn>button:not(.go){flex:1.25 1 0!important}body.pano #log{flex:.6 1
 /* the "your move" outline sits inside the tray, clear of the rail */
 #draw{position:relative}#draw.on{box-shadow:none!important}#draw.on::after{content:"";position:absolute;inset:4px;border:1.5px solid #ff6b57b8;border-radius:7px;box-shadow:inset 0 0 16px #ff6b5738;pointer-events:none}
 @media(min-width:700px){body.pano #draw{padding:11px 15px 13px!important}}
-@media(min-width:1601px){body.pano:not(.open) #dock{left:calc(var(--col) + 36px)!important;right:24px!important}}
-@media(min-width:820px) and (max-width:1600px) and (min-height:501px){body.pano:not(.open) #dock{grid-template-columns:minmax(0,1.3fr) minmax(262px,.8fr) minmax(0,1.5fr)}body.pano #turn{padding-left:9px!important;padding-right:9px!important}body.pano #turn>button:not(.go){flex:1.3 1 0!important;padding:4px 1px!important}body.pano #log{flex:.55 1 0!important}}
+@media(min-width:1601px){body.pano.pano #dock{left:calc(var(--col) + 36px)!important;right:24px!important}}
+@media(min-width:820px) and (max-width:1600px) and (min-height:501px){body.pano.pano #dock{grid-template-columns:minmax(0,1.3fr) minmax(262px,.8fr) minmax(0,1.5fr)}body.pano #turn{padding-left:9px!important;padding-right:9px!important}body.pano #turn>button:not(.go){flex:1.3 1 0!important;padding:4px 1px!important}body.pano #log{flex:.55 1 0!important}}
 /* World on a PC: the map gets everything the panels don't need, so trouble and continents sit in the players' column and the tray is slim */
 @media(min-width:820px) and (min-height:501px){
  body.pano{--col:clamp(150px,11.2vw,206px);
@@ -309,9 +304,9 @@ body.pano #turn>button:not(.go){flex:1.25 1 0!important}body.pano #log{flex:.6 1
  }
  body.pano:has(#omen:not([hidden])) #plates{margin-top:66px}
  body.pano:has(#omen:not([hidden]) span:only-child) #plates{margin-top:32px}
- body.pano:not(.open) #dock{left:calc(var(--col) + 22px)!important;right:10px!important}
+ body.pano.pano #dock{left:calc(var(--col) + 22px)!important;right:10px!important}
  body.pano #dock{bottom:8px}
- body.pano:not(.open){#hand,.card{height:clamp(72px,11.2vh,104px)}#own,#draw{padding:6px 13px 9px!important}#turn{padding-top:6px!important;padding-bottom:8px!important}}
+ body.pano.pano{#hand,.card{height:clamp(72px,11.2vh,104px)}#own,#draw{padding:6px 13px 9px!important}#turn{padding-top:6px!important;padding-bottom:8px!important}}
 }
 @media(min-width:820px) and (min-height:501px){
  body.pano #alerts{bottom:calc(100% - 7px)!important;left:8px}body.pano #alerts button{min-height:0;padding:5px 11px;font-size:13.5px}
@@ -319,9 +314,9 @@ body.pano #turn>button:not(.go){flex:1.25 1 0!important}body.pano #log{flex:.6 1
 }
 @media(min-width:820px) and (max-width:1600px) and (min-height:501px){
  body.pano #plates:not(.many) .tag .n svg{display:inline}body.pano #plates:not(.many) .tag .n u{display:none}
- body.pano:not(.open) #dock{grid-template-columns:minmax(0,1.2fr) minmax(286px,.86fr) minmax(0,1.5fr)}
+ body.pano.pano #dock{grid-template-columns:minmax(0,1.2fr) minmax(286px,.86fr) minmax(0,1.5fr)}
 }
-@media(min-width:820px) and (max-width:1500px) and (min-height:501px){body.pano:not(.open) #status{font-size:15.5px;letter-spacing:-.01em}}
+@media(min-width:820px) and (max-width:1500px) and (min-height:501px){body.pano.pano #status{font-size:15.5px;letter-spacing:-.01em}}
 /* corner button: real full screen. "Whole map" floats over the board, and only while you are zoomed in */
 #full{width:44px;height:44px;border-radius:9px;display:grid;place-items:center;flex:none;background:linear-gradient(#f0d48c,#c9a45c 46%,#a07a34);border:1px solid #2a1a06;box-shadow:inset 0 1.5px 0 #fff3cf,inset 0 -2px 0 #6d4a1299,0 3px 7px #0008}
 #full svg{width:22px;stroke:#1c1204}#full:active{transform:translateY(1px);box-shadow:inset 0 2px 4px #0006}@media(hover:hover){#full:hover{background:linear-gradient(#ffe9ac,#d9b56b 46%,#b08a40)}}
@@ -335,3 +330,5 @@ body.pano #turn>button:not(.go){flex:1.25 1 0!important}body.pano #log{flex:.6 1
  body.side .many .plate .face{height:min(10vw,140px,calc((100vh - 138px)/var(--n) - 43px))}
 }
 #games{display:grid;gap:8px}.game>i{width:40px;height:40px;border-radius:9px;overflow:hidden;flex:none}.game>i svg,.game>i img{width:100%;height:100%;object-fit:cover}.game>span{min-width:0;overflow-wrap:anywhere}.game small{display:block;line-height:1.3}
+/* World on a PC: panels open above the tray, and the tray never moves or changes shape */
+body.pano #sheet{bottom:calc(var(--below,14px) - 6px)}

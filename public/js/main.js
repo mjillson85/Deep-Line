@@ -39,7 +39,7 @@ const short = matchMedia('(max-height:500px)'); // a phone on its side
 const mode = () => (document.body.classList.contains('home') || !wide.matches ? '' : short.matches ? 'side' : M?.wrap ? 'pano' : 'side');
 function fit() {
   const m = mode(), cl = document.body.classList, open = !$('sheet').hidden, css = $('sea').style; cl.toggle('side', m === 'side'); cl.toggle('pano', m === 'pano'); cl.toggle('open', !!m && open); // classes first: they change how big the panels are
-  css.setProperty('--below', m === 'pano' && !$('dock').hidden ? `${$('dock').offsetHeight + 28}px` : '14px'); css.setProperty('--right', m && open ? `${$('sheet').offsetWidth + 30}px` : m === 'side' ? `${($('dock').offsetWidth || 320) + 30}px` : '12px'); if (!m) { board.setInset(0, 0); return; }
+  const below = m === 'pano' && !$('dock').hidden ? `${$('dock').offsetHeight + 28}px` : '14px'; css.setProperty('--below', below); $('sheet').style.setProperty('--below', below); css.setProperty('--right', m && open ? `${$('sheet').offsetWidth + 30}px` : m === 'side' ? `${($('dock').offsetWidth || 320) + 30}px` : '12px'); if (!m) { board.setInset(0, 0); return; }
   const left = $('top').offsetWidth + (m === 'pano' ? 18 : 24), sheetW = m === 'pano' && open ? $('sheet').offsetWidth + 20 : 0;
   if (m === 'pano') board.setInset(left, sheetW, 2, $('dock').hidden ? 0 : $('dock').offsetHeight + 12); else board.setInset(left, $('dock').offsetWidth + 24 || 344);
 }
