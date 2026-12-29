@@ -9,13 +9,13 @@ const ATLANTIC = { id: 'atlantic', name: 'Atlantic', cables: 33, S: .086, LON0: 
   ports: `nuk|Nuuk|-52|64.1|t
 rey|Reykjavík|-22.3|64.1|t
 brg|Bergen|4.9|60.4|r
-dub|Cork|-8.4|51.3|l
-lon|Plymouth|-3.6|49.9|r
-lis|Lisbon|-9.5|38.7|r
-cas|Casablanca|-7.7|33.7|r
+dub|Cork|-10.2|51.6|t
+lon|Plymouth|-2.8|49.8|r
+lis|Lisbon|-9.5|39.7|r
+cas|Casablanca|-9.2|32.4|r
 azo|Azores|-27|38.300|t|i
 can|Canary Islands|-15.8|28.2|r|i
-cav|Cape Verde|-23.6|15.6|t|i
+cav|Cape Verde|-25.6|15.8|t|i
 dak|Dakar|-17.6|14.7|r
 acc|Accra|-0.2|5.4|t
 lua|Luanda|13.1|-8.8|t
@@ -23,13 +23,13 @@ stj|St. John's|-52.6|47.5|t
 hal|Halifax|-63.4|44.5|t
 bos|Boston|-70.6|42.6|l
 nyc|New York|-73.8|40.4|l
-cha|Charleston|-79.6|32.6|l
+cha|Charleston|-78.6|33.6|l
 bmu|Bermuda|-64.7|32.3|r|i
-mia|Miami|-80|25.8|l
-hav|Havana|-82.4|23.3|b
+mia|Miami|-79.9|27|r
+hav|Havana|-83.4|21.7|b
 nol|New Orleans|-89.4|28.9|t
 ver|Veracruz|-95.8|19.3|b
-cun|Cancún|-86.6|21.1|b
+cun|Cancún|-87.4|17.2|b
 kin|Kingston|-76.8|17.7|b
 sju|San Juan|-66.1|18.7|t
 pan|Panama|-79.8|9.5|b
@@ -43,13 +43,13 @@ rio|Rio de Janeiro|-43.1|-23.2|l`,
   places: [['North America', -84.5, 56.5, .72], ['South America', -53, -14.5, .9], ['Africa', 1.5, 21, .85], ['Europe', 12, 52, .7], ['Greenland', -36, 66.6, .45], ['Atlantic Ocean', -43, 24.5, 1.1]] };
 
 // The Americas sit in the middle so neither ocean is cut in half. The cut runs through the Bay of Bengal and no cable crosses it, so nothing ever leaves the map.
-const WORLD = { id: 'world', name: 'World', cables: 45, S: .064, LON0: -112, LAT0: 10, B: [-268.5625, 91.4375, -58.5, 69], wrap: true, seg: .6, relax: 26, clear: .085, geo: true, compass: [.46, .88], ink: [['whale', 108, -49, .9], ['ship', 70, -50, .85], ['whale', -165, 45, .8]],
+const WORLD = { id: 'world', name: 'World', cables: 45, S: .064, LON0: -112, LAT0: 10, B: [-259.6, 83.7, -58.5, 69], wrap: true, seg: .6, relax: 26, clear: .085, geo: true, compass: [.46, .88], ink: [['whale', 108, -49, .9], ['ship', 64, -50, .85], ['whale', -165, 45, .8]],
   ports: `bom|Mumbai|72.6|18.8|t
 cmb|Colombo|79.7|6.4|b
 jkt|Jakarta|106.6|-6.7|b|g
-hkg|Hong Kong|114.4|21.9|l
-mnl|Manila|120|14.6|r
-sha|Shanghai|122.8|31|l
+hkg|Hong Kong|113.6|21.4|l
+mnl|Manila|119.2|12.2|r
+sha|Shanghai|123.4|31.4|l
 tyo|Tokyo|140.6|34.9|r
 per|Perth|115.2|-32|l
 drw|Darwin|130.4|-11.8|b
@@ -73,9 +73,9 @@ bue|Buenos Aires|-56.4|-35.8|r
 rio|Rio de Janeiro|-42.8|-23.4|l
 rec|Recife|-34.3|-8|l
 ccs|Caracas|-66.8|11.2|b
-sju|San Juan|-66|19|r
-mia|Miami|-79.6|25.8|l
-nol|New Orleans|-89.4|28.6|t
+sju|San Juan|-64|21.6|r
+mia|Miami|-80.4|25.4|r|g
+nol|New Orleans|-91.2|28.2|t
 nyc|New York|-73.2|40|l
 stj|St. John's|-52|47.3|t
 rey|Reykjavík|-22.4|62.65|t
@@ -91,15 +91,15 @@ cpt|Cape Town|18|-34.5|t
 mom|Mombasa|40.2|-4.2|l
 mru|Mauritius|57.5|-20.2|t|i
 mus|Muscat|59.4|23.4|l`,
-  drawn: { 'rey-brg': { via: [[-9, 62.35]], len: 3, count: 3 }, 'brg-sou': { via: [[4.6, 57.2], [3.7, 54.6], [3.1, 52.2], [.9, 50.1]], len: 3, count: 4 } },
+  drawn: { 'mia-nol': { via: [[-85.6, 27.1]], len: 1, count: 1 }, 'gum-hkg': { via: [[133, 17.4], [122.6, 19.9], [117.6, 19.6]], len: 3, count: 3 }, 'sha-hkg': { via: [[121.9, 27.6], [118.6, 23.9]], len: 2, count: 2 }, 'mia-pan': { via: [[-76, 23.3], [-73.6, 20.8], [-74.6, 19.2], [-75.6, 17.5], [-77.4, 13]], len: 2, count: 2 }, 'rey-brg': { via: [[-9, 62.35]], len: 3, count: 3 }, 'brg-sou': { via: [[4.6, 57.2], [3.7, 54.6], [3.1, 52.2], [.9, 50.1]], len: 3, count: 4 } },
   edges: `nyc-stj mia-nyc sju-nyc sju-mia mia-nol ccs-sju ccs-pan mia-pan nyc-azo stj-sou stj-azo stj-rey rey-brg brg-sou sou-lis lis-azo*2 lis-can azo-can can-dak can-sju sju-dak dak-lag dak-rec*2 rec-lag ccs-rec rec-rio rio-bue bue-hor bue-cpt rio-cpt*2 rio-lua lag-lua lua-cpt hor-cpt val-hor lim-val pan-lim pan-gal gal-lim gal-aca aca-pan aca-sfo sfo-sea sea-anc anc-tyo sea-tyo sfo-hnl*2 sea-hnl hnl-tyo*2 hnl-aca hnl-tah hnl-fij hnl-gum*2 gum-tyo gum-hkg gum-fij tyo-sha sha-hkg hkg-mnl mnl-jkt jkt-drw*2 jkt-per  cmb-bom per-syd*2 syd-akl*2 syd-fij akl-fij akl-tah fij-tah tah-eas tah-gal eas-gal eas-lim eas-val akl-hor^8 cpt-mom cpt-mru mru-mom mom-mus mom-bom mus-bom mru-cmb`,
   contracts: `nyc-sou nyc-tyo nyc-rio nyc-lag sfo-syd sfo-hkg sfo-sju sea-mnl sea-akl anc-gum anc-lim mia-lis mia-cpt mia-hnl mia-sou nol-dak stj-can stj-brg rey-sju rey-dak sou-rec sou-cpt lis-rio lis-pan azo-lag brg-can lua-bue lag-bom rio-mom bue-mru val-syd val-pan hor-lag lim-hnl lim-akl gal-tyo aca-fij aca-hor eas-hnl tah-drw tah-aca hnl-hkg hnl-jkt fij-per akl-hkg syd-tyo lag-cmb drw-sha per-gum jkt-tyo cmb-mus jkt-fij bom-cpt sha-per tyo-aca mus-cpt mru-lag bom-lua can-ccs rio-cmb`,
-  places: [['North America', -97, 54, .8], ['South America', -56, -17, .66], ['Africa', 20, 20, .8], ['Europe', 27, 47.8, .7], ['Asia', 108, 54.5, 1], ['Australia', 133.5, -20.5, .66], ['Greenland', -45.5, 67.1, .6], ['Pacific Ocean', -126, 6, 1.25], ['Atlantic Ocean', -19, -45.5, .9], ['Indian Ocean', 70, -38, .8]] };
+  places: [['North America', -97, 54, .8], ['South America', -56, -17, .66], ['Africa', 20, 20, .8], ['Europe', 27, 47.8, .7], ['Asia', 114, 55.5, 1], ['Australia', 133.5, -20.5, .66], ['Greenland', -45.5, 67.1, .6], ['Pacific Ocean', -126, 6, 1.25], ['Atlantic Ocean', -19, -45.5, .9], ['Indian Ocean', 63, -38, .8]] };
 
 // Painted terrain, shared by both maps. blobs: kind, lon, lat, half-width and half-height in degrees. ranges: mountain chains as lon,lat pairs.
 // Landmarks and wildlife, by map: picture, lon, lat, size in board units.
 const SIGHTS = {
-  world: [['liberty', -79.5, 45.8, .8], ['bridge', -111.8, 45.2, .66], ['bear', -122.5, 61.5, .72], ['igloo', -97, 66, .56], ['ruins', -64.5, -9.5, .7], ['toucan', -56, -1.5, .72], ['llama', -64.8, -32, .66], ['eiffel', 9, 46.8, .74], ['basil', 42, 55.5, .86], ['pyramids', 28.5, 28, .74], ['lion', 16, 10.5, .74], ['giraffe', 33, 5, .82], ['elephant', 22.5, -11.5, .82], ['baobab', 23.5, -25.5, .66], ['taj', 81.5, 26.5, .72], ['wall', 113, 44, .76], ['panda', 98.5, 37.5, .62], ['camel', 72, 43, .78], ['tiger', 131, 51.5, .76], ['mammoth', 118, 64.5, .8], ['angkor', 102.8, 16.5, .56], ['kangaroo', 121.5, -27.5, .66], ['rock', 131.5, -28, .68], ['harbour', 144.5, -26.5, .7]],
+  world: [['liberty', -79.5, 45.8, .8], ['bridge', -111.8, 45.2, .66], ['bear', -122.5, 61.5, .72], ['igloo', -97, 66, .56], ['ruins', -64.5, -9.5, .7], ['toucan', -56, -1.5, .72], ['llama', -64.8, -32, .66], ['eiffel', 9, 46.8, .74], ['basil', 42, 55.5, .86], ['pyramids', 28.5, 28, .74], ['lion', 16, 10.5, .74], ['giraffe', 33, 5, .82], ['elephant', 22.5, -11.5, .82], ['baobab', 23.5, -25.5, .66], ['taj', 77.3, 31.5, .66], ['wall', 113, 44, .76], ['panda', 106.5, 34.5, .62], ['camel', 63, 43.5, .78], ['tiger', 131, 51.5, .76], ['mammoth', 118, 64.5, .8], ['angkor', 104.9, 15.6, .56], ['kangaroo', 121.5, -27.5, .66], ['rock', 131.5, -28, .68], ['harbour', 144.5, -26.5, .7]],
   atlantic: [['liberty', -83, 45, .9], ['bear', -76, 52, .95], ['igloo', -91, 65, .86], ['ruins', -69, -8.5, .92], ['toucan', -60, -2.5, .98], ['llama', -62, -20.5, 1], ['eiffel', 8, 47.5, .98], ['lion', 7, 13.8, .92], ['camel', 9.5, 28.5, .92], ['elephant', 13.5, 1.5, .66]] };
 // Ink drawings in empty water: kind, lon, lat, size.
 function build(cfg) {
@@ -192,6 +192,9 @@ for (const e of E) {
   }
   if (e.twin) { const n = R.length; R[n - 1].twin = n - 2; R[n - 2].twin = n - 1; }
 }
+
+// Lengths and colors are settled (they were balanced by playing thousands of games), so moving a port for looks must not change them.
+const settled = JSON.parse(fs.readFileSync(new URL('./route-lengths.json', import.meta.url)))[cfg.id]; R.forEach((r, i) => { const [k, v] = settled[i].split(' '); if (k !== r.a + '-' + r.b) throw new Error('route list changed: ' + k); r.len = +v[0]; r.color = v[1]; });
 
 // ---- aim the ends: a line should point at its port, not slide in past it ----
 const pairs = (r) => { const p = []; for (let i = 0; i < r.path.length; i += 2) p.push([r.path[i], r.path[i + 1]]); return p; };

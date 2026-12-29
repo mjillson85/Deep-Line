@@ -38,8 +38,8 @@ const short = matchMedia('(max-height:500px)'); // a phone on its side
 const mode = () => (document.body.classList.contains('home') || !wide.matches ? '' : short.matches ? 'side' : M?.wrap ? 'pano' : 'side');
 function fit() {
   const m = mode(), cl = document.body.classList; $('sea').style.setProperty('--below', m === 'pano' && !$('dock').hidden ? `${$('dock').offsetHeight + 28}px` : '14px'); $('sea').style.setProperty('--right', m === 'side' ? `${($('dock').offsetWidth || 320) + 30}px` : m === 'pano' && !$('sheet').hidden ? `${$('sheet').offsetWidth + 30}px` : '12px'); cl.toggle('side', m === 'side'); cl.toggle('pano', m === 'pano'); if (!m) { board.setInset(0, 0); return; }
-  cl.toggle('open', !$('sheet').hidden); const left = $('top').offsetWidth + 24, sheetW = m === 'pano' && !$('sheet').hidden ? $('sheet').offsetWidth + 20 : 0;
-  if (m === 'pano') board.setInset(left, sheetW, 46, $('dock').hidden ? 0 : $('dock').offsetHeight + 20); else board.setInset(left, $('dock').offsetWidth + 24 || 344);
+  cl.toggle('open', !$('sheet').hidden); const left = $('top').offsetWidth + (m === 'pano' ? 18 : 24), sheetW = m === 'pano' && !$('sheet').hidden ? $('sheet').offsetWidth + 20 : 0;
+  if (m === 'pano') board.setInset(left, sheetW, 2, $('dock').hidden ? 0 : $('dock').offsetHeight + 12); else board.setInset(left, $('dock').offsetWidth + 24 || 344);
 }
 addEventListener('resize', () => requestAnimationFrame(fit)); wide.addEventListener('change', fit);
 const covered = () => wide.matches ? 0 : Math.max(0, $('sea').getBoundingClientRect().bottom - $('sheet').getBoundingClientRect().top); // map hidden by the open sheet

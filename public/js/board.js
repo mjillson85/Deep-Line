@@ -295,7 +295,7 @@ export class Board {
         for (const o of CITIES) if (o !== c && over(o.x, o.z, .1)) k += 9;
         for (const [, x, z, q] of SIGHTS) if (Math.abs(x - X) < hw + q * .4 && Math.abs(z - Z) < hh + q * .4) k += 2.5;
         for (const o of done) if (Math.abs(o.X - X) < o.hw + hw && Math.abs(o.Z - Z) < o.hh + hh) k += 14;
-        if (X - hw < BOUNDS.x0 - .15 || X + hw > BOUNDS.x1 + .15 || Z - hh < BOUNDS.z0 || Z + hh > BOUNDS.z1) k += 6;
+        if (X - hw < BOUNDS.x0 - .03 || X + hw > BOUNDS.x1 + .03 || Z - hh < BOUNDS.z0 || Z + hh > BOUNDS.z1) k += 6 + 14 * Math.max(0, BOUNDS.x0 - X + hw - .4, X + hw - BOUNDS.x1 - .4);
         if (k < low) { low = k; best = { X, Z, hw, hh, dx, dy }; }
       }
       done.push(best); s.center.set(.5 - best.dx / w, .5 - best.dy / (s.userData.h * px));
@@ -309,8 +309,8 @@ export class Board {
     // The board is fitted to the part of the table that panels don't cover.
     const { l = 0, r = 0, t: it = 0, b = 0 } = this.inset || {}, iw = Math.max(200, w - l - r), ih = Math.max(160, h - it - b); this.inner = { w: iw, h: ih, H: h };
     if (l || r || it || b) this.cam.setViewOffset(w, h, (r - l) / 2, (b - it) / 2, w, h); else this.cam.clearViewOffset();
-    const t = Math.tan(this.cam.fov * Math.PI / 360), tall = (H / 2 + MARGIN + .26) / (t * ih / h), across = (W / 2 + MARGIN + .24) / (t * iw / h); this.far = Math.max(tall, across) + .9; this.ctl.maxDistance = this.far;
-    this.start = across > tall * 1.7 ? tall + .9 : this.far; // on a phone the world opens zoomed in, ready to slide
+    const t = Math.tan(this.cam.fov * Math.PI / 360), tall = (H / 2 + MARGIN + .26) / (t * ih / h), across = (W / 2 + MARGIN + .24) / (t * iw / h); this.far = Math.max(tall, across) + (WRAP ? .45 : .9); this.ctl.maxDistance = this.far;
+    this.start = across > tall * 1.7 ? tall + (WRAP ? .45 : .9) : this.far; // on a phone the world opens zoomed in, ready to slide
     this.labelPx = px; this.placeLabels(2 * t * this.far / h);
     if (!this.touched) this.home(true);
   }
