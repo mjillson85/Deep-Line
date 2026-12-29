@@ -198,8 +198,8 @@ export class Board {
   paintPlaces() { // names painted on the chart
     if (this.places) { this.scene.remove(this.places); this.places.children.forEach((m) => m.material.map.dispose()); } const G = this.places = new THREE.Group(); this.scene.add(G);
     for (const p of PLACES) {
-      const cv = canvas(1200, 120, (g) => { g.font = p.sea ? 'italic 400 74px Jost, sans-serif' : '600 62px Jost, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; if ('letterSpacing' in g) g.letterSpacing = p.sea ? '10px' : '16px'; const t = p.sea ? p.t : p.t.toUpperCase(); if (!p.sea) { g.strokeStyle = 'rgba(246,234,200,.5)'; g.lineWidth = 9; g.strokeText(t, 600, 62); } g.fillStyle = p.sea ? '#d5e6ee' : '#4b3b20'; g.fillText(t, 600, 62); }), q = (WRAP ? 1.45 : 1.2) * (p.sea ? Math.max(p.s, .9) : p.s);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2 * q, .32 * q).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(cv), transparent: true, opacity: p.sea ? .55 : .78, depthWrite: false })); m.position.set(p.x, p.sea ? .02 : .066, p.z); G.add(m);
+      const cv = canvas(1200, 120, (g) => { g.font = p.sea ? 'italic 400 74px Jost, sans-serif' : '600 66px Jost, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; if ('letterSpacing' in g) g.letterSpacing = p.sea ? '8px' : '10px'; const t = p.sea ? p.t : p.t.toUpperCase(); if (!p.sea) { g.strokeStyle = 'rgba(250,240,210,.8)'; g.lineWidth = 9; g.strokeText(t, 600, 62); } g.fillStyle = p.sea ? '#e6f3fa' : '#33260f'; g.fillText(t, 600, 62); }), q = p.sea ? (WRAP ? 1.7 : 1.35) * Math.max(p.s, .9) : (WRAP ? 1.95 : 1.5) * Math.max(p.s, .7);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2 * q, .32 * q).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(cv), transparent: true, opacity: p.sea ? .7 : .95, depthWrite: false })); m.position.set(p.x, p.sea ? .02 : .066, p.z); G.add(m);
     }
   }
   // A route that runs off the edge is drawn twice more, one board-width to each side, and trimmed at the frame.
@@ -229,10 +229,10 @@ export class Board {
   }
 
   label(c) {
-    const f = 30, cv = canvas(8, 8, () => {}), g = cv.getContext('2d'), font = `600 ${f}px Jost, sans-serif`; g.font = font;
-    const w = Math.ceil(g.measureText(c.name).width) + 14; cv.width = w; cv.height = 42; g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    g.strokeStyle = 'rgba(6,20,40,.92)'; g.lineWidth = 8; g.strokeText(c.name, 7, 22); g.fillStyle = '#fff8e6'; g.fillText(c.name, 7, 22);
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(cv), sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false })); s.userData = { w, h: 42 }; s.renderOrder = 6;
+    const f = 32, cv = canvas(8, 8, () => {}), g = cv.getContext('2d'), font = `600 ${f}px Jost, sans-serif`; g.font = font;
+    const w = Math.ceil(g.measureText(c.name).width) + 14; cv.width = w; cv.height = 46; g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.strokeStyle = '#04101f'; g.lineWidth = 11; g.strokeText(c.name, 7, 24); g.lineWidth = 1.2; g.strokeStyle = g.fillStyle = '#ffffff'; g.fillText(c.name, 7, 24); g.strokeText(c.name, 7, 24);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(cv), sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false })); s.userData = { w, h: 46 }; s.renderOrder = 6;
     s.position.set(c.x, .2, c.z); this.scene.add(s); return s;
   }
 
@@ -267,7 +267,7 @@ export class Board {
   resize() {
     if (!this.scene) return; const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return;
     this.renderer.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
-    const px = Math.max(10.5, Math.min(14, w / (WRAP ? 95 : 38))), k = (px / 30) * 2 * Math.tan(this.cam.fov * Math.PI / 360) / h;
+    const px = Math.max(11.5, Math.min(17.5, w / (WRAP ? 86 : 34))), k = (px / 30) * 2 * Math.tan(this.cam.fov * Math.PI / 360) / h;
     for (const c of CITIES) { const s = this.city[c.id].label; s.scale.set(s.userData.w * k, s.userData.h * k, 1); }
     // The board is fitted to the part of the table that panels don't cover.
     const { l = 0, r = 0, t: it = 0, b = 0 } = this.inset || {}, iw = Math.max(200, w - l - r), ih = Math.max(160, h - it - b); this.inner = { w: iw, h: ih, H: h };
