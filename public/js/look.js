@@ -1,6 +1,6 @@
 // Colours and symbols shared by the 3D board and the cards. Symbols carry the colour for colour-blind players.
 // Player colors stay clear of the card colors, so a cable never looks like an empty route.
-export const PLAYER = ['#f2559a', '#b9e03a', '#35cbdc', '#f58f2c', '#f8f0de'];
+export const PLAYER = ['#f2559a', '#b9e03a', '#35cbdc', '#c07a45', '#f8f0de'];
 export const CARD = {
   R: { name: 'red', hex: '#d2333c', ink: '#fff', path: 'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16z' },
   O: { name: 'orange', hex: '#ee7f22', ink: '#2b1400', path: 'M12 4L21 20H3z' },

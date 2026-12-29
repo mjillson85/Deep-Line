@@ -19,12 +19,13 @@ export function createGameServer() {
   app.get('/healthz', (_q, res) => res.json({ ok: true, rooms: rooms.size }));
   // Ready for the camera round: STUN by default, TURN if configured.
   app.get('/api/ice', (_q, res) => {
+    res.set('Access-Control-Allow-Origin', '*');
     const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
     if (process.env.TURN_URL) iceServers.push({ urls: process.env.TURN_URL.split(',').map((s) => s.trim()), username: process.env.TURN_USERNAME || '', credential: process.env.TURN_CREDENTIAL || '' });
     res.json({ iceServers });
   });
   const server = createServer(app);
-  const io = new Server(server, { maxHttpBufferSize: 1e5, pingInterval: 10000, pingTimeout: 20000 });
+  const io = new Server(server, { cors: { origin: 'deepline://game' }, maxHttpBufferSize: 1e5, pingInterval: 10000, pingTimeout: 20000 });
 
   io.on('connection', (socket) => {
     let room = null, member = null;

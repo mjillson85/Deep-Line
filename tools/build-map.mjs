@@ -7,7 +7,7 @@ const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * 18
 // Ports: id|name|lon|lat|label side|i = island, g = gate (a canal or strait: cables may leave from either side)
 const ATLANTIC = { id: 'atlantic', name: 'Atlantic', cables: 33, S: .086, LON0: -41, LAT0: 24, B: [-101, 19, -29, 67.5], seg: .52, relax: 500, compass: [.1, .9], ink: [['ship', -40, 55, 1], ['whale', -20, 6, .8]],
   ports: `nuk|Nuuk|-52|64.1|t
-rey|Reykjavik|-22.3|64.1|t
+rey|Reykjavík|-22.3|64.1|t
 brg|Bergen|4.9|60.4|r
 dub|Cork|-8.4|51.3|l
 lon|Plymouth|-3.6|49.9|r
@@ -40,7 +40,7 @@ rec|Recife|-34.7|-8.1|l
 rio|Rio de Janeiro|-43.1|-23.2|l`,
   edges: `bos-nyc*2 hal-bos hal-stj nyc-cha cha-mia mia-hav hav-nol hav-cun cun-kin kin-pan pan-ccs nol-ver ver-cun kin-sju mia-sju sju-ccs lis-cas cas-can can-dak cav-dak lon-dub rey-brg brg-dub lon-lis nyc-azo*2 dub-stj*2 lis-azo*2 rey-dub nuk-rey nuk-stj nyc-bmu mia-bmu  bmu-sju*2 stj-azo hal-azo azo-can azo-dub azo-lon can-cav sju-cay ccs-cay cay-for for-rec rec-rio dak-acc rio-lua*2 acc-lua*2 bmu-can*2 sju-cav cay-cav for-cav rec-dak*2 rec-acc`,
   contracts: `bos-lon bos-lis bos-cas bos-mia nyc-lon nyc-lis nyc-hav nyc-dak nyc-sju hal-lis hal-sju cha-azo mia-lon mia-ccs mia-cas nol-bmu nol-nyc nol-sju ver-bos ver-ccs hav-lis hav-cay kin-nyc kin-for pan-mia pan-can sju-lis sju-dak ver-bmu ccs-cas cay-dak cay-lis for-can for-acc rec-lis rio-dak rio-sju rio-lon lua-cav lua-lis acc-can acc-cay dak-lon rey-nyc rey-lis nuk-lis nuk-bmu brg-azo nuk-sju`,
-  places: [['North America', -89, 38, .95], ['South America', -54, -11.5, .95], ['Africa', 1.5, 21, .85], ['Europe', 12, 52, .7], ['Greenland', -43, 65.8, .55], ['Atlantic Ocean', -43, 24.5, 1.1]] };
+  places: [['North America', -88, 56.5, .8], ['South America', -54, -11.5, .95], ['Africa', 1.5, 21, .85], ['Europe', 12, 52, .7], ['Greenland', -36, 66.6, .45], ['Atlantic Ocean', -43, 24.5, 1.1]] };
 
 // The Americas sit in the middle so neither ocean is cut in half. The cut runs through the Bay of Bengal and no cable crosses it, so nothing ever leaves the map.
 const WORLD = { id: 'world', name: 'World', cables: 45, S: .064, LON0: -112, LAT0: 10, B: [-268.5625, 91.4375, -58.5, 69], wrap: true, seg: .6, relax: 26, clear: .085, geo: true, compass: [.46, .88], ink: [['whale', 108, -49, .9], ['ship', 70, -50, .85], ['whale', -165, 45, .8]],
@@ -78,7 +78,7 @@ mia|Miami|-79.6|25.8|l
 nol|New Orleans|-89.4|28.6|t
 nyc|New York|-73.2|40|l
 stj|St. John's|-52|47.3|t
-rey|Reykjavik|-22.8|63.6|t
+rey|Reykjavík|-22.8|63.6|t
 sou|Southampton|-3|49.6|r
 brg|Bergen|4.4|60.5|r
 lis|Lisbon|-9.9|38.6|r
@@ -91,14 +91,14 @@ cpt|Cape Town|18|-34.5|t
 mom|Mombasa|40.2|-4.2|l
 mru|Mauritius|57.5|-20.2|t|i
 mus|Muscat|59.4|23.4|l`,
-  edges: `nyc-stj mia-nyc sju-nyc sju-mia mia-nol ccs-sju ccs-pan mia-pan nyc-azo stj-sou stj-azo stj-rey rey-brg brg-sou sou-lis lis-azo*2 lis-can azo-can can-dak can-sju sju-dak dak-lag dak-rec*2 rec-lag ccs-rec rec-rio rio-bue bue-hor bue-cpt rio-cpt*2 rio-lua lag-lua lua-cpt hor-cpt val-hor lim-val pan-lim pan-gal gal-lim gal-aca aca-pan aca-sfo sfo-sea sea-anc anc-tyo sea-tyo sfo-hnl*2 sea-hnl hnl-tyo*2 hnl-aca hnl-tah hnl-fij hnl-gum*2 gum-tyo gum-hkg gum-fij tyo-sha sha-hkg hkg-mnl mnl-jkt jkt-drw jkt-per  cmb-bom per-syd*2 syd-akl*2 syd-fij akl-fij akl-tah fij-tah tah-eas tah-gal eas-gal eas-lim eas-val akl-hor^8 cpt-mom cpt-mru mru-mom mom-mus mom-bom mus-bom mru-cmb`,
-  contracts: `nyc-sou nyc-tyo nyc-rio nyc-lag sfo-syd sfo-hkg sfo-sju sea-mnl sea-akl anc-gum anc-lim mia-lis mia-cpt mia-hnl nol-sou nol-dak stj-can stj-brg rey-sju rey-dak sou-rec sou-cpt lis-rio lis-pan azo-lag brg-can lua-bue lag-bom rio-mom bue-mru val-syd val-pan hor-lag lim-hnl lim-akl gal-tyo aca-fij aca-hor eas-hnl tah-drw tah-aca hnl-hkg hnl-jkt fij-per akl-hkg syd-tyo lag-cmb drw-sha per-gum jkt-tyo cmb-mus jkt-fij bom-cpt sha-per tyo-aca mus-cpt mru-lag bom-lua can-ccs rio-cmb`,
-  places: [['North America', -94, 57, .85], ['South America', -55, -12.5, .5], ['Africa', 19, 12, .95], ['Europe', 27, 50.5, .75], ['Asia', 108, 54.5, 1], ['Australia', 133, -17.8, .75], ['Greenland', -42, 68, .5], ['Pacific Ocean', -130, 6, 1.3], ['Atlantic Ocean', -19, -45.5, .9], ['Indian Ocean', 70, -38, .8]] };
+  edges: `nyc-stj mia-nyc sju-nyc sju-mia mia-nol ccs-sju ccs-pan mia-pan nyc-azo stj-sou stj-azo stj-rey rey-brg brg-sou sou-lis lis-azo*2 lis-can azo-can can-dak can-sju sju-dak dak-lag dak-rec*2 rec-lag ccs-rec rec-rio rio-bue bue-hor bue-cpt rio-cpt*2 rio-lua lag-lua lua-cpt hor-cpt val-hor lim-val pan-lim pan-gal gal-lim gal-aca aca-pan aca-sfo sfo-sea sea-anc anc-tyo sea-tyo sfo-hnl*2 sea-hnl hnl-tyo*2 hnl-aca hnl-tah hnl-fij hnl-gum*2 gum-tyo gum-hkg gum-fij tyo-sha sha-hkg hkg-mnl mnl-jkt jkt-drw*2 jkt-per  cmb-bom per-syd*2 syd-akl*2 syd-fij akl-fij akl-tah fij-tah tah-eas tah-gal eas-gal eas-lim eas-val akl-hor^8 cpt-mom cpt-mru mru-mom mom-mus mom-bom mus-bom mru-cmb`,
+  contracts: `nyc-sou nyc-tyo nyc-rio nyc-lag sfo-syd sfo-hkg sfo-sju sea-mnl sea-akl anc-gum anc-lim mia-lis mia-cpt mia-hnl mia-sou nol-dak stj-can stj-brg rey-sju rey-dak sou-rec sou-cpt lis-rio lis-pan azo-lag brg-can lua-bue lag-bom rio-mom bue-mru val-syd val-pan hor-lag lim-hnl lim-akl gal-tyo aca-fij aca-hor eas-hnl tah-drw tah-aca hnl-hkg hnl-jkt fij-per akl-hkg syd-tyo lag-cmb drw-sha per-gum jkt-tyo cmb-mus jkt-fij bom-cpt sha-per tyo-aca mus-cpt mru-lag bom-lua can-ccs rio-cmb`,
+  places: [['North America', -94, 57, .85], ['South America', -56, -16.5, .5], ['Africa', 19, 12, .95], ['Europe', 27, 50.5, .75], ['Asia', 108, 54.5, 1], ['Australia', 134, -21.5, .75], ['Greenland', -40, 66.9, .5], ['Pacific Ocean', -130, 6, 1.3], ['Atlantic Ocean', -19, -45.5, .9], ['Indian Ocean', 70, -38, .8]] };
 
 // Painted terrain, shared by both maps. blobs: kind, lon, lat, half-width and half-height in degrees. ranges: mountain chains as lon,lat pairs.
 // Landmarks and wildlife, by map: picture, lon, lat, size in board units.
 const SIGHTS = {
-  world: [['liberty', -79.5, 45.8, .8], ['bridge', -114, 44, .76], ['cactus', -106.5, 32.5, .66], ['bison', -98.5, 44.5, .74], ['moose', -113, 58.5, .78], ['igloo', -97, 66, .56], ['temple', -101, 23.5, .56], ['polar', -44, 65.2, .5], ['ruins', -65.5, -9.5, .74], ['toucan', -56, -1.5, .72], ['llama', -64.5, -30, .7], ['eiffel', 9, 46.8, .74], ['bigben', -1.2, 54, .52], ['basil', 42, 55.5, .86], ['palm', 44.5, 28, .66], ['pyramids', 27, 25.5, .84], ['lion', 4, 18, .8], ['giraffe', 33, 5, .82], ['elephant', 22.5, -11.5, .82], ['baobab', 23.5, -25.5, .66], ['taj', 81.5, 26.5, .72], ['wall', 111, 40.5, .78], ['panda', 103.5, 31, .64], ['camel', 72, 43, .78], ['tiger', 131, 51.5, .76], ['bear', 128, 63, .74], ['mammoth', 101, 66.5, .74], ['train', 74, 57, .84], ['angkor', 102.8, 16.5, .56], ['kangaroo', 121.5, -22.5, .72], ['rock', 131.5, -28, .68], ['harbour', 144.5, -26.5, .7]],
+  world: [['liberty', -79.5, 45.8, .8], ['bridge', -114, 44, .76], ['cactus', -106.5, 32.5, .66], ['bison', -98.5, 44.5, .74], ['moose', -113, 58.5, .78], ['igloo', -97, 66, .56], ['temple', -101, 23.5, .56], ['polar', -44, 65.2, .5], ['ruins', -65.5, -9.5, .74], ['toucan', -56, -1.5, .72], ['llama', -64.5, -30, .7], ['eiffel', 9, 46.8, .74], ['bigben', -1.2, 54, .52], ['basil', 42, 55.5, .86], ['palm', 44.5, 28, .66], ['pyramids', 27, 25.5, .84], ['lion', 4, 18, .8], ['giraffe', 33, 5, .82], ['elephant', 22.5, -11.5, .82], ['baobab', 23.5, -25.5, .66], ['taj', 81.5, 26.5, .72], ['wall', 111, 40.5, .78], ['panda', 103.5, 31, .64], ['camel', 72, 43, .78], ['tiger', 131, 51.5, .76], ['bear', 128, 63, .74], ['mammoth', 101, 66.5, .74], ['angkor', 102.8, 16.5, .56], ['kangaroo', 121.5, -22.5, .72], ['rock', 131.5, -28, .68], ['harbour', 144.5, -26.5, .7]],
   atlantic: [['polar', -43, 65, .62], ['liberty', -83, 45, .9], ['bison', -94, 44.5, .9], ['moose', -76, 52, .95], ['igloo', -91, 65, .86], ['cactus', -98.5, 29.5, .6], ['ruins', -69, -8.5, .92], ['toucan', -60, -2.5, .98], ['llama', -62, -20.5, 1], ['eiffel', 8, 47.5, .98], ['bigben', -1.3, 53, .54], ['lion', 7, 13.8, .92], ['camel', 9.5, 28.5, .92], ['elephant', 13.5, 1.5, .66]] };
 // Ink drawings in empty water: kind, lon, lat, size.
 function build(cfg) {

@@ -1,6 +1,6 @@
 // Screens, cards and turn flow. The board draws the sea; the session decides what is true.
 import { Board } from './board.js';
-import { LocalSession, OnlineSession, store, PACE } from './session.js';
+import { LocalSession, OnlineSession, store, SERVER } from './session.js';
 import { PLAYER, CARD, TROUBLE } from './look.js';
 import { sound } from './sound.js';
 import { art } from './art.js';
@@ -22,6 +22,7 @@ document.body.insertAdjacentHTML('afterbegin', '<svg width="0" height="0" style=
 // a contract's two ports on a thumbnail of the map
 const mini = (id) => { const k = CONTRACTS[id], a = CITY[k.a], b = CITY[k.b], B = M.BOUNDS, w = B.x1 - B.x0, h = B.z1 - B.z0, u = w / 46, far = M.wrap && Math.abs(a.x - b.x) > w * .62; return `<svg class="mini${M.wrap ? '' : ' sq'}" viewBox="${B.x0} ${B.z0} ${w} ${h}" aria-hidden="true"><use href="#mini-${M.id}"/>${far ? '' : `<path d="M${a.x} ${a.z}Q${(a.x + b.x) / 2} ${Math.min(a.z, b.z) - Math.abs(a.x - b.x) * .16} ${b.x} ${b.z}" fill="none" stroke="#ff5a3c" stroke-width="${u * .7}" stroke-dasharray="${u * 1.3} ${u * .9}" stroke-linecap="round"/>`}${[a, b].map((c) => `<circle cx="${c.x}" cy="${c.z}" r="${u * 1.35}" fill="#ff5a3c" stroke="#fff" stroke-width="${u * .55}"/>`).join('')}</svg>`; };
 
+const MOUSE = matchMedia('(pointer:fine)').matches, TAP = MOUSE ? 'Click' : 'Tap', tap = TAP.toLowerCase(), DESKTOP = window.deeplineApp || null; // the Windows app adds its own full screen and quit
 let ses = null, v = null, seen = 0, arc = null, sheetKind = null, picks = new Set(), chat = [], unread = 0, sayTimer = 0, busySend = false, lastDraw = 0;
 let board; try { board = new Board($('sea')); } catch (e) { $('start').innerHTML = '<p>This browser can\'t draw 3D, so the game can\'t start. Try Chrome, Edge or Safari, and check that hardware acceleration is turned on.</p>'; throw e; }
 function useMap(id) { if (M?.id === id) return; M = mapOf(id); ({ ROUTES, CONTRACTS, CITY } = M); if (!$(`mini-${id}`)) { const B = M.BOUNDS; $('mini').insertAdjacentHTML('beforeend', `<g id="mini-${id}"><rect x="${B.x0}" y="${B.z0}" width="${B.x1 - B.x0}" height="${B.z1 - B.z0}" fill="#1a5fae"/><path fill="#8dbb62" d="${M.LAND.map((p) => 'M' + p.join(' ') + 'z').join('')}"/></g>`); } board.load(id); fit(); }
@@ -66,7 +67,7 @@ const who = (seat) => (seat === v.you?.seat ? 'You' : esc(v.players[seat].name))
 const entry = (h) => `<${h.route === undefined ? 'div' : `button data-goto="${h.route}"`} class="did" style="--c:${PLAYER[h.p]}"><b>${h.own ? `${h.p === v.you?.seat ? 'Your' : `${who(h.p)}'s`} cable` : who(h.p)}</b> ${h.text}</${h.route === undefined ? 'div' : 'button'}>`;
 // everything since your own last turn
 function sinceMine() { let i = deeds.length; const me = v.you?.seat; while (i > 0 && deeds[i - 1].p === me) i--; const end = i; while (i > 0 && deeds[i - 1].p !== me) i--; return deeds.slice(i, end); }
-function historySheet() { sheet('history', `${X}<h2>What happened</h2><p>Newest first. Tap a cable to see it.</p>${deeds.length ? deeds.slice().reverse().map(entry).join('') : '<p>Nobody has moved yet.</p>'}`); }
+function historySheet() { sheet('history', `${X}<h2>What happened</h2><p>Newest first. ${TAP} a cable to see it.</p>${deeds.length ? deeds.slice().reverse().map(entry).join('') : '<p>Nobody has moved yet.</p>'}`); }
 // a card slides from the table to whoever took it
 function fly(from, e) {
   const to = e.p === v.you?.seat ? $('hand') : document.querySelectorAll('.plate')[e.p]; if (!from || !to || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
@@ -104,7 +105,7 @@ const hooks = {
     if (v.phase === 'over' && prev?.phase !== 'over') { const over = v; if (first) { board.home(); results(); } else setTimeout(() => { if (v === over) showdown(); }, 2200); }
   },
   room(r) {
-    if (['chat', 'devices', 'menu', 'rules', 'player', 'history', 'leave'].includes(sheetKind)) { plates(); return; } // don't pull a panel out from under someone
+    if (['chat', 'devices', 'settings', 'credits', 'menu', 'rules', 'player', 'history', 'leave'].includes(sheetKind)) { plates(); return; } // don't pull a panel out from under someone
     if (!r.playing && v?.phase !== 'over') lobby(r); else if (sheetKind === 'lobby') { if (r.playing) closeSheet(); else lobby(r); } plates(); },
   chat(l, reset) { if (reset) { chat = []; unread = 0; } chat.push(...l); if (chat.length > 100) chat = chat.slice(-100); const m = l.at(-1); if (!reset && m && sheetKind !== 'chat') say(m.system ? m.text : `${m.name}: ${m.text}`); if (!reset && m && !m.system && m.pid !== ses?.pid) { if (sheetKind !== 'chat') unread++; sound('tap'); } if (sheetKind === 'chat') chatSheet(); else chatBadge(); },
   faces, noVideo(pid) { const m = ses?.room?.members.find((k) => k.pid === pid); if (m && (m.media?.cam || ses.media.camOn) && !noVid.has(pid)) { noVid.add(pid); say(`Can't get video through to ${m.name}. The game still works. If one of you switches network, like a phone hotspot, it may connect.`, 'bad', 9000); } }, level(pid, l) { if (sheetKind === 'devices' && pid === ses?.pid) $('meter')?.firstElementChild.style.setProperty('width', `${Math.min(100, l * 130)}%`); document.querySelector(`.plate[data-pid="${CSS.escape(pid || '')}"]`)?.classList.toggle('talk', l > .15); },
@@ -181,11 +182,11 @@ function render() {
   const care = [...(v.trouble && looksAfter(v.trouble.route) ? [[v.trouble.route, 'Protect', TROUBLE[v.trouble.kind].path]] : []), ...ROUTES.filter((r) => v.cut[r.id] && looksAfter(r.id)).map((r) => [r.id, 'Mend', 'M5 3l7 6 7-6 2 2-6 7 6 7-2 2-7-6-7 6-2-2 6-7-6-7z'])];
   const aim = aiming(); board.aimAt(aim ? y.targets : []);
   $('alerts').innerHTML = v.phase === 'play' ? (aim ? `<button class="aim" data-do="aim"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TROUBLE.shark.path}"/></svg><b>You're last: send trouble</b></button>` : '') + care.map(([id, what, path]) => `<button data-goto="${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><b>${what}</b> ${leg(id)}</button>`).join('') : '';
-  $('mine').hidden = false; $('mine').innerHTML = `Contracts<br>${y.contracts.filter((c) => c.done).length} of ${y.contracts.length} done`;
-  $('lay').hidden = !can.length; $('lay').innerHTML = `Can lay<br>${plural(can.length, 'route')}`;
+  $('mine').hidden = !y.contracts.length; $('mine').innerHTML = `Contracts<br>${y.contracts.filter((c) => c.done).length} of ${y.contracts.length} done`;
+  $('lay').hidden = !can.length; $('lay').innerHTML = `${plural(can.length, 'route')}<br>you can lay`;
   $('recap').innerHTML = `<h3>${on ? 'Since your last turn' : 'What happened'}</h3>${(on ? sinceMine() : deeds.slice(-5)).slice().reverse().map(entry).join('') || '<p>Nobody has moved yet.</p>'}<button data-do="history">Show everything</button>`;
-  st.innerHTML = v.phase === 'over' ? '<button class="go" data-do="results">Final scores</button>' : y.offer ? '<i>Pick the contracts you want to keep</i>' : v.phase === 'setup' ? 'Waiting for the others to choose contracts' : last ? `<b>Protect ${leg(v.trouble.route)}, or let it go?</b><button class="go" data-goto="${v.trouble.route}">Protect</button><button class="alt" data-do="letgo">Let it go</button>` : !on ? doing() : y.mustPass ? '<button class="go" data-do="pass">No moves left: pass</button>'
-    : d ? `<i>Take ${take() - d > 1 ? take() - d + ' more cards' : 'one more card'}</i>` : `<i>${v.turnsLeft !== null ? 'Your last turn!' : 'Your turn.'}</i> ${can.length ? 'Tap a route or take a card' : 'Take a card'}`;
+  st.innerHTML = v.phase === 'over' ? '<button class="go" data-do="results">Final scores</button>' : y.offer ? `<i>Pick the contracts you want to keep</i>` : v.phase === 'setup' ? 'Waiting for the others to choose contracts' : last ? `<b>Protect ${leg(v.trouble.route)}, or let it go?</b><button class="go" data-goto="${v.trouble.route}">Protect</button><button class="alt" data-do="letgo">Let it go</button>` : !on ? doing() : y.mustPass ? '<button class="go" data-do="pass">No moves left: pass</button>'
+    : d ? `<i>Take ${take() - d > 1 ? take() - d + ' more cards' : 'one more card'}</i>` : `<i>${v.turnsLeft !== null ? 'Your last turn!' : 'Your turn.'}</i> ${can.length ? `${TAP} a route or take a card` : 'Take a card'}`;
 }
 // Say what a rival is doing right now, or what they just did.
 function doing() { const p = v.players[v.turn], h = deeds.at(-1); return `<span class="now" style="--c:${PLAYER[p.seat]}">${esc(p.name)}</span> ${h && h.p === p.seat && (v.drawn || h.offer) ? h.text.toLowerCase().replace(/^is /, 'is ') : 'is up'}`; }
@@ -208,7 +209,7 @@ function plates() {
   for (const x of list) {
     const el = box.querySelector(`[data-pid="${CSS.escape(x.pid)}"]`), m = ses?.room?.members.find((k) => k.pid === x.pid), off = ses?.online && m && !m.connected, on = v?.phase === 'play' && v.turn === x.seat;
     el.classList.toggle('on', on); el.classList.toggle('off', !!off);
-    el.querySelector('strong').textContent = x.p ? scores()[x.seat] : ''; el.querySelector('b').textContent = x.me ? 'You' : x.name; el.querySelector('span').textContent = off ? 'reconnecting' : x.p ? `${x.p.cables} cable${x.p.line ? `, line ${x.p.line}` : ''}` : 'ready';
+    el.querySelector('strong').textContent = x.p ? scores()[x.seat] : ''; el.querySelector('b').textContent = x.me ? 'You' : x.name; el.querySelector('span').textContent = off ? 'reconnecting' : x.p ? `${x.p.cables} cable left${x.p.line ? `, line ${x.p.line}` : ''}` : 'ready';
     const top = v ? Math.max(...v.players.map((q) => q.line || 0)) : 0; el.classList.toggle('longest', !!top && x.p?.line === top); el.classList.toggle('low', v?.phase === 'play' && x.p?.cables <= 7);
     if (on && box.scrollWidth > box.clientWidth + 4) box.scrollLeft = el.offsetLeft - box.offsetLeft - 40;
   }
@@ -284,17 +285,17 @@ const note = (id) => { const g = gap(id); return g === undefined ? 'No way throu
 const pickHue = (id) => ['#ff5a3c', '#ffd21f', '#ff7ad9'][v?.you?.offer?.indexOf(id) ?? -1];
 function offerSheet() {
   const min = v.phase === 'setup' ? 2 : 1, o = v.you.offer;
-  sheet('offer', `<h2>${v.phase === 'setup' ? 'Choose your contracts' : 'New contracts'}</h2><p>Keep at least ${min}. Connect both cities to earn the points, or lose half if you don't.</p>${o.map((id) => ticket(id, picks.has(id) ? 'sel' : '', `data-pick="${id}" aria-pressed="${picks.has(id)}" style="--pick:${pickHue(id)}"`, note(id))).join('')}<button class="go" data-do="keep" ${picks.size < Math.min(min, o.length) ? 'disabled' : ''}>${picks.size ? `Keep ${picks.size}` : 'Tap the ones to keep'}</button>`);
+  sheet('offer', `<h2>${v.phase === 'setup' ? 'Choose your contracts' : 'New contracts'}</h2><p>Keep at least ${min}. Connect both ports to earn the points, or lose half if you don't.</p>${o.map((id) => ticket(id, picks.has(id) ? 'sel' : '', `data-pick="${id}" aria-pressed="${picks.has(id)}" style="--pick:${pickHue(id)}"`, note(id))).join('')}<button class="go" data-do="keep" ${picks.size < Math.min(min, o.length) ? 'disabled' : ''}>${picks.size ? `Keep ${picks.size}` : `${TAP} the ones to keep`}</button>`);
 }
 function mineSheet() {
   const l = v.you.contracts.slice().sort((a, b) => a.done - b.done);
-  sheet('mine', `${X}<h2>Your contracts</h2><p>Tap one to see it on the map.</p><p><b>${plural(LEASES - (v.players[v.you.seat].leases || []).length, 'lease')} left.</b> Way blocked? Tap a rival's cable on the map to use it for your contracts.</p>${l.map((c) => ticket(c.id, c.done ? 'done' : '', `data-find="${c.id}"`, c.done ? 'Live' : note(c.id))).join('')}`);
+  sheet('mine', `${X}<h2>Your contracts</h2><p>${TAP} one to see it on the map.</p><p><b>${plural(LEASES - (v.players[v.you.seat].leases || []).length, 'lease')} left.</b> Way blocked? ${TAP} a rival's cable on the map to use it for your contracts.</p>${l.map((c) => ticket(c.id, c.done ? 'done' : '', `data-find="${c.id}"`, c.done ? 'Live' : note(c.id))).join('')}`);
 }
 // Whoever is last picks which rival's cable the trouble goes after.
 const aiming = () => myTurn() && v.aim?.seat === v.you.seat && v.you.targets?.length > 0;
 function aimSheet() {
   const by = {}; for (const id of v.you.targets) (by[v.owner[id]] ||= []).push(id);
-  sheet('aim', `${X}<h2 style="padding-right:48px">Send trouble</h2><p>You're in last place, so you choose whose cable it goes after. They get one turn to protect it. This doesn't use up your turn.</p>${Object.keys(by).sort((a, b) => v.players[b].score - v.players[a].score).map((k) => `<h3 style="border-left:6px solid ${PLAYER[k]};padding-left:8px">${esc(v.players[k].name)} <small>${plural(v.players[k].score, 'point')}, longest line ${v.players[k].line}</small></h3>${by[k].map((i) => ROUTES[i]).sort((a, b) => b.len - a.len).slice(0, 4).map((q) => `<button class="ticket" data-goto="${q.id}"><span>${name(q.a)} to ${name(q.b)}</span><b>${q.len}</b></button>`).join('')}`).join('')}<p>Or tap any marked cable on the map. If you don't choose, the sea picks one at random.</p>`, true);
+  sheet('aim', `${X}<h2 style="padding-right:48px">Send trouble</h2><p>You're in last place, so you choose whose cable it goes after. They get one turn to protect it. This doesn't use up your turn.</p>${Object.keys(by).sort((a, b) => v.players[b].score - v.players[a].score).map((k) => `<h3 style="border-left:6px solid ${PLAYER[k]};padding-left:8px">${esc(v.players[k].name)} <small>${plural(v.players[k].score, 'point')}, longest line ${v.players[k].line}</small></h3>${by[k].map((i) => ROUTES[i]).sort((a, b) => b.len - a.len).slice(0, 4).map((q) => `<button class="ticket" data-goto="${q.id}"><span>${name(q.a)} to ${name(q.b)}</span><b>${q.len}</b></button>`).join('')}`).join('')}<p>Or ${tap} any marked cable on the map. If you don't choose, the sea picks one at random.</p>`, true);
 }
 const wild = (c) => (c === SHIP ? '<em class="wild">Wild</em>' : '');
 function routeSheet(id) {
@@ -330,12 +331,12 @@ function tradeSheet(c) {
 }
 /* First-game tips: each shows once, at the start of your turn, when it matters. */
 const TIPS = [
-  ['cable', () => true, () => `<b>Your first turn.</b> Orange ports are on your contracts: join each pair with your own cable. Take ${take()} cards, or tap a route on the map to see what it costs.`],
-  ['trouble', () => v.trouble && looksAfter(v.trouble.route), () => `<b>${TROUBLE[v.trouble.kind].a} is after your cable.</b> Tap the red button to protect it, or risk it. A cut cable doesn't count until you mend it.`],
-  ['lease', () => v.you.contracts.some((c) => !c.done && gap(c.id) === undefined), () => `<b>One of your contracts is blocked.</b> Tap a rival's cable in the way and lease it for ${LEASE} matching cards.`],
-  ['swap', () => v.turnNo > v.players.length * 2 && COLORS.some((c) => v.you.hand[c] >= TRADE), () => `<b>Too many of one color?</b> Tap a stack of ${TRADE} or more in your hand to trade ${TRADE} for 1 card you need.`],
+  ['cable', () => true, () => `<b>Your first turn.</b> Orange ports are on your contracts: join each pair with your own cable. Take ${take()} cards, or ${tap} a route on the map to see what it costs.`],
+  ['trouble', () => v.trouble && looksAfter(v.trouble.route), () => `<b>${TROUBLE[v.trouble.kind].a} is after your cable.</b> ${TAP} the red button to protect it, or risk it. A cut cable doesn't count until you mend it.`],
+  ['lease', () => v.you.contracts.some((c) => !c.done && gap(c.id) === undefined), () => `<b>One of your contracts is blocked.</b> ${TAP} a rival's cable in the way and lease it for ${LEASE} matching cards.`],
+  ['swap', () => v.turnNo > v.players.length * 2 && COLORS.some((c) => v.you.hand[c] >= TRADE), () => `<b>Too many of one color?</b> ${TAP} a stack of ${TRADE} or more in your hand to trade ${TRADE} for 1 card you need.`],
   ['score', () => v.players.some((p) => p.score) && v.turnNo > v.players.length * 4, () => '<b>Watch the captains walk.</b> The border of the map is the score track. Contracts stay secret until the end, so the leader may be bluffing.'],
-  ['race', () => v.turnNo > v.players.length * 6 && (v.race || []).length < RACE_POINTS.length, () => `<b>There's a race on.</b> The first company to link ${RACE[v.map]} continents in one network gets ${RACE_POINTS[0]} points. Tap the counter at the top to see who's close.`],
+  ['race', () => v.turnNo > v.players.length * 6 && (v.race || []).length < RACE_POINTS.length, () => `<b>There's a race on.</b> The first company to link ${RACE[v.map]} continents in one network gets ${RACE_POINTS[0]} points. ${TAP} the counter at the top to see who's close.`],
 ];
 let tipTurn = -1;
 function coach() {
@@ -349,26 +350,49 @@ function routesSheet() {
 }
 function results() {
   const mine = v.you && v.results.find((r) => r.seat === v.you.seat), top = v.players[v.results[0].seat], tied = v.results.filter((r) => r.win);
-  sheet('results', `${X}<h2 style="padding-right:48px">${tied.length > 1 ? `${tied.map((r) => who(r.seat)).join(' and ')} share the win` : top.seat === v.you?.seat ? M.wrap ? 'You rule the seven seas' : 'You own the Atlantic' : `${esc(top.name)} wins`}</h2>${v.results.map((r) => `<div class="score" style="--c:${PLAYER[r.seat]}"><b>${r.seat === v.you?.seat ? 'You' : esc(v.players[r.seat].name)}</b><small>Cable ${r.routes}${r.race ? `, continents +${r.race}` : ''}, contracts +${r.won} −${r.lost}${r.bonus ? `, longest line +${r.bonus}` : ''}</small><strong>${r.total}</strong></div>`).join('')}
+  sheet('results', `${X}<h2 style="padding-right:48px">${tied.length > 1 ? `${tied.map((r) => who(r.seat)).join(' and ')} share the win` : top.seat === v.you?.seat ? M.wrap ? 'You rule the seven seas' : 'You own the Atlantic' : `${esc(top.name)} wins`}</h2>${v.results.map((r) => `<div class="score" style="--c:${PLAYER[r.seat]}"><b>${r.seat === v.you?.seat ? 'You' : esc(v.players[r.seat].name)}</b><small>Cable ${r.routes}${r.race ? `, continents +${r.race}` : ''}, contracts +${r.won}${r.lost ? ` −${r.lost}` : ''}${r.bonus ? `, longest line +${r.bonus}` : ''}</small><strong>${r.total}</strong></div>`).join('')}
   ${mine ? `<h3>Your contracts</h3>${mine.contracts.map((c) => ticket(c.id, c.done ? 'done' : 'miss', `data-find="${c.id}"`, c.done ? 'Delivered' : 'Never connected')).join('')}` : ''}<div class="row"><button class="go" data-do="again">Play again</button><button class="alt" data-do="quit">Main menu</button></div>`, true);
 }
 const rules = () => `<ol><li><b>Goal:</b> the most points. You get them by laying cable and finishing contracts.</li>
-<li><b>Start:</b> you get 6 cards and 3 contracts. Keep at least 2 contracts. Whoever plays later gets a card or two extra.</li>
+<li><b>Start:</b> you get 6 cards and 3 contracts. Keep at least 2 contracts. The 2nd and 3rd players get 1 extra card, the 4th and 5th get 2.</li>
 <li><b>On your turn, pick one:</b> take cards, lay a route, or take contracts.</li>
 <li><b>Take cards:</b> take ${take()}, face-up or mystery, in any mix. If ${FLUSH} face-up cards share a color, all five are swapped for new ones. Repair ships are never face-up: they only come from the mystery pile.</li>
 <li><b>Lay a route:</b> pay one card per section, all in the route's color. Grey routes take any one color. Repair ships are wild and count as any color. Ships in your color then stand on the route, and yours have a bright edge.</li>
 <li><b>Route points:</b> ${ROUTE_POINTS.slice(1, 7).join(', ')} for lengths 1 to 6. The World map has one giant, Auckland to Cape Horn: 8 sections of any one color for ${ROUTE_POINTS[8]} points.</li>
 <li><b>Side-by-side routes:</b> you can own only one of the pair. With 2 or 3 players, the other one closes.</li>
-<li><b>Contracts:</b> join the two cities with your own cable to earn the number shown. If you never do, you lose half that number. They count at the end.</li>
+<li><b>Contracts:</b> join the two ports with your own cable to earn the number shown. If you never do, you lose half that number, rounded down. They count at the end.</li>
 <li><b>Leases:</b> you have ${LEASES}. On your turn, pay ${LEASE} matching cards and one rival cable counts for your contracts too, until the end. It doesn't use up your turn, and it doesn't count for continents or the longest line. You can protect or mend a cable you lease.</li>
-<li><b>Trade:</b> once a turn, swap ${TRADE} cards of one color for 1 of any other color. Tap a stack in your hand. It doesn't use up your turn.</li>
+<li><b>Trade:</b> once a turn, swap ${TRADE} cards of one color for 1 of any other color. ${TAP} a stack in your hand. It doesn't use up your turn.</li>
 <li><b>Take contracts:</b> draw 3 and keep at least 1. You can't give one back.</li>
 <li><b>The end:</b> on the World map everyone starts with ${cableFor('world', 4)} cable, or ${cableFor('world', 5)} with 5 players. On the Atlantic it's ${cableFor('atlantic', 4)}. When someone has 2 or less left, every player gets one more turn, including them.</li>
 <li><b>Continents:</b> the first company to join ${RACE.world} of the 6 continents in one unbroken network gets ${RACE_POINTS[0]} points on the spot, the second gets ${RACE_POINTS[1]}. On the Atlantic map it's all ${RACE.atlantic}.</li>
 <li><b>Longest line:</b> the longest unbroken line earns ${LONGEST_BONUS} at the end. If it's a tie, everyone tied gets it.</li>
-<li><b>Trouble at sea:</b> nothing happens until everyone has had ${QUIET_ROUNDS} turns. After that, about every ${gapFor(3)} rounds (${gapFor(2)} with 2 players), sharks, storms and anchors go after cables that are already laid, and whoever is in last place chooses which rival's cable (with 3 or more players, not the company that was hit last time). Nobody sends trouble twice in a row: the next lowest goes instead. If last place is shared, whoever of them plays later chooses. The owner gets a full round of warning. On your turn, protect the cable with a repair ship or 1 to 3 matching cards, depending on its length. You can do it before or after your move. Or take the risk and mend it later with a repair ship or ${MEND} matching cards. Neither uses up your turn. The same cable is never attacked twice. A cut cable doesn't count for contracts, continents or the longest line.</li>
-<li><b>No move?</b> Pass. If everyone passes in a row, the game ends.</li></ol><p>Drag to move the map, pinch or scroll to zoom. Orange cities still need connecting.</p>`;
-function menuSheet() { sheet('menu', `${X}<h2>Deep Line</h2>${ses.online ? avRow() : ''}<div class="row"><button class="alt" data-do="rules">How to play</button><button class="alt" data-do="history">What happened</button>${ses.online ? '' : `<button class="alt" data-do="pace">Rivals play: ${store.get('deepline.pace') || 'normal'}</button>`}<button class="alt" data-do="tips">Tips: ${store.get('deepline.tips') === 'off' ? 'off' : 'on'}</button><button class="alt" data-do="sound">Effects: ${sound.on ? 'on' : 'off'}</button><button class="alt" data-do="sea">Ocean sound: ${sound.sea ? 'on' : 'off'}</button>${ses.online ? '<button class="alt" data-do="chat">Chat</button>' : ''}<button class="alt" data-do="leave">${ses.online ? 'Leave room' : 'Main menu'}</button></div>${ses.online ? `<div class="row"><span class="code">${esc(ses.room.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>` : '<p>Your game is saved in this browser as you play.</p><p>Cameras and mics are for online rooms: go to the main menu and choose Play online with friends.</p>'}`); avText(); }
+<li><b>Tied scores:</b> tied companies share the win.</li>
+<li><b>Trouble at sea:</b> nothing happens until everyone has had ${QUIET_ROUNDS} turns. After that, about every ${gapFor(3)} rounds (${gapFor(2)} with 2 players), sharks, storms and anchors go after cables that are already laid, and whoever is in last place chooses which rival's cable (with 3 or more players, not the company that was hit last time). Nobody sends trouble twice in a row: the next lowest goes instead. If last place is shared, whoever of them plays later chooses. The owner gets a full round of warning. On your turn, protect the cable with a repair ship or matching cards: 1 for a cable of 1 or 2 sections, 2 for 3 or 4, and 3 for anything longer. You can do it before or after your move. Or take the risk and mend it later with a repair ship or ${MEND} matching cards. Neither uses up your turn. The same cable is never attacked twice. A cut cable doesn't count for contracts, continents or the longest line.</li>
+<li><b>No move?</b> Pass. If everyone passes in a row, the game ends.</li></ol><p>${MOUSE ? 'Drag to move the map and scroll to zoom.' : 'Drag to move the map and pinch to zoom.'} Orange ports still need connecting.</p>`;
+const range = (id, label, val) => `<label class="dev vol"><span>${label}</span><input type="range" min="0" max="100" step="5" value="${Math.round(val * 100)}" data-vol="${id}"></label>`;
+const isFull = () => (DESKTOP ? DESKTOP.full : !!document.fullscreenElement);
+function settingsSheet() {
+  const pick = (k, label, opts, on) => `<div class="opt"><span>${label}</span><div>${opts.map(([v2, t]) => `<button class="alt" data-set="${k}" data-val="${v2}" aria-pressed="${v2 === on}">${t}</button>`).join('')}</div></div>`;
+  sheet('settings', `${X}<h2 style="padding-right:48px">Settings</h2>${range('fx', 'Sound effects', sound.on ? sound.vol : 0)}${range('sea', 'Ocean sound', sound.sea ? sound.seaVol : 0)}
+  ${document.documentElement.requestFullscreen || DESKTOP ? pick('full', 'Display', [['0', 'Window'], ['1', 'Full screen']], isFull() ? '1' : '0') : ''}${pick('pace', 'Computer rivals', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], store.get('deepline.pace') || 'normal')}${pick('tips', 'First-game tips', [['1', 'On'], ['0', 'Off']], store.get('deepline.tips') === 'off' ? '0' : '1')}
+  <div class="row">${ses?.online ? '<button class="alt" data-do="devices">Camera and mic</button>' : ''}<button class="alt" data-do="credits">Credits</button></div>${MOUSE ? '<p class="tiny">Esc opens the menu or closes a panel. F11 switches full screen.</p>' : ''}`);
+}
+async function change(k, val) {
+  if (k === 'full') { if (DESKTOP) await DESKTOP.setFull(val === '1'); else if (val === '1') await document.documentElement.requestFullscreen().catch(() => {}); else await document.exitFullscreen().catch(() => {}); }
+  if (k === 'pace') store.set('deepline.pace', val); if (k === 'tips') { store.set('deepline.tips', val === '1' ? null : 'off'); if (val === '1') TIPS.forEach(([id]) => store.set('deepline.tip.' + id, null)); else $('coach').hidden = true; }
+  if (sheetKind === 'settings') settingsSheet();
+}
+function creditsSheet() {
+  sheet('credits', `${X}<h2>Credits</h2><p><b>Deep Line</b><br>Designed by Matt</p><p><b>Rooms, server and cameras</b><br>Adapted from vegas-poker by GuinnessStache (MIT License)</p><p><b>Art</b><br>Paintings made with Google Gemini. Shark modeled with TRELLIS. Code written with Claude.</p><p><b>Map data</b><br>Natural Earth and NOAA ETOPO1 (public domain)</p><p><b>Sounds</b><br>Kenney, OpenGameArt contributors and Wyzowl (CC0)</p><p><b>Fonts</b><br>Jost and Righteous (SIL Open Font License)</p><p><b>Built with</b><br>three.js and Socket.IO (MIT License)</p>`, true);
+}
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return; if (sheetKind && !['offer', 'lobby'].includes(sheetKind)) shut(); else if (!sheetKind && ses && v && !document.body.classList.contains('home')) menuSheet();
+});
+document.addEventListener('fullscreenchange', () => { if (sheetKind === 'settings') settingsSheet(); });
+document.addEventListener('input', (e) => { const k = e.target.dataset?.vol; if (!k) return; const x = +e.target.value / 100; if (k === 'fx') sound.setVol(x); else sound.setSea(x); });
+document.addEventListener('change', (e) => { if (e.target.dataset?.vol === 'fx') sound('card'); });
+function menuSheet() { sheet('menu', `${X}<h2>Deep Line</h2>${ses.online ? avRow() : ''}<div class="row"><button class="alt" data-do="rules">How to play</button><button class="alt" data-do="history">What happened</button><button class="alt" data-do="settings">Settings</button>${ses.online ? '<button class="alt" data-do="chat">Chat</button>' : ''}<button class="alt" data-do="leave">${ses.online ? 'Leave room' : 'Main menu'}</button></div>${ses.online ? `<div class="row"><span class="code">${esc(ses.room.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>` : '<p>Your game is saved in this browser as you play.</p><p>Cameras and mics are for online rooms: go to the main menu and choose Play online with friends.</p>'}`); avText(); }
 const QUICK = ['Nice one!', 'Ha!', 'Oh no', 'Not my cable!', 'You\'ll pay for that', 'Hurry up!', 'Good game'];
 function chatBadge() { const b = $('talk'); b.classList.toggle('new', unread > 0); b.querySelector('b').textContent = unread > 9 ? '9+' : unread || ''; b.setAttribute('aria-label', unread ? `Chat, ${unread} unread` : 'Chat'); }
 function chatSheet() {
@@ -380,13 +404,13 @@ function lobby(r) {
   const host = r.hostPid === ses.pid, seats = r.members.filter((m) => m.seated);
   document.body.className = 'online'; $('dock').hidden = !v; useMap(r.settings.map); if (!v) { board.sync(ROUTES.map(() => -1)); board.setTrouble(null, []); } plates(); fit();
   sheet('lobby', `<h2>Your room</h2><div class="row"><span class="code" style="user-select:text;-webkit-user-select:text">${esc(r.code)}</span><button class="alt" data-do="copy">Copy invite link</button></div>${avRow()}${r.members.filter((m) => m.seated).length === 2 ? '<p class="hint"><b>Just two of you?</b> Add a bot. Games are closer with three.</p>' : ''}${r.members.map((m) => `<div class="who">${esc(m.name)} <small>${[m.pid === ses.pid && 'you', m.pid === r.hostPid && 'host', m.bot && m.bot + ' bot', !m.connected && 'away', !m.seated && 'watching'].filter(Boolean).join(', ')}</small>${host && m.pid !== ses.pid ? `<button data-kick="${esc(m.pid)}" aria-label="Remove ${esc(m.name)}">Remove</button>` : ''}</div>`).join('')}
-  ${host ? `<div class="opts">${radios('rmap', 'Map', [['world', 'World'], ['atlantic', 'Atlantic, quick']], r.settings.map)}${radios('rtrouble', 'Trouble', [['1', 'On'], ['0', 'Off']], r.settings.trouble ? '1' : '0')}${radios('rdraw', 'Draw', [['3', '3 cards'], ['2', '2, slower']], r.settings.draw)}</div>` : `<p>${r.settings.map === 'world' ? 'World map' : 'Atlantic map'}, trouble at sea ${r.settings.trouble ? 'on' : 'off'}, take ${r.settings.draw} cards a turn.</p>`}
+  ${host ? `<div class="opts">${radios('rmap', 'Map', [['world', 'World'], ['atlantic', 'Atlantic (quick)']], r.settings.map)}${radios('rtrouble', 'Trouble', [['1', 'On'], ['0', 'Off']], r.settings.trouble ? '1' : '0')}${radios('rdraw', 'Draw', [['3', '3 cards'], ['2', '2, slower']], r.settings.draw)}</div>` : `<p>${r.settings.map === 'world' ? 'World map' : 'Atlantic map'}, trouble at sea ${r.settings.trouble ? 'on' : 'off'}, take ${r.settings.draw} cards a turn.</p>`}
   ${host ? `<div class="row"><button class="alt" data-do="bot" ${seats.length > 4 ? 'disabled' : ''}>Add a bot</button><button class="go" data-do="begin" ${r.members.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p>Waiting for the host to start.</p>'}<button class="alt" data-do="quit">Leave</button>`, true); avText();
 }
 
 /* ---------- title ---------- */
 const myFace = () => +(store.get('deepline.face') ?? 1);
-const facePick = () => `<div class="faces" role="group" aria-label="Your captain">${CAPTAINS.map((c, i) => `<button data-face="${i}" aria-pressed="${i === myFace()}" aria-label="${c.name}">${captain(i)}</button>`).join('')}</div>`;
+const facePick = () => `<p class="pick">Choose your captain: <b>${CAPTAINS[myFace()].name}</b></p><div class="faces" role="group" aria-label="Your captain">${CAPTAINS.map((c, i) => `<button data-face="${i}" aria-pressed="${i === myFace()}" aria-label="${c.name}">${captain(i)}</button>`).join('')}</div>`;
 function radios(id, label, opts, val) { return `<fieldset><legend>${label}</legend>${opts.map(([k, t]) => `<label><input type="radio" name="${id}" id="${id}-${k}" value="${k}" ${String(val) === String(k) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>`; }
 function toTitle() {
   $('coach').hidden = true; tipTurn = -1; endShow(); ses?.close(); v = null; seen = 0; arc = null; plateKey = ''; closeSheet(); board.setScores([]); $('omen').hidden = true; $('dock').hidden = false; document.body.className = 'home'; useMap(store.get('deepline.map') || (wide.matches ? 'world' : 'atlantic')); board.setReady([]); board.mark(new Set(), new Set()); fit();
@@ -394,7 +418,7 @@ function toTitle() {
   ses = new LocalSession({ rivals: 3, demo: true, map: pick }, hooks); ses.begin(); board.home();
   const old = LocalSession.saved(), code = window.io && new URLSearchParams(location.search).get('room');
   $('start').innerHTML = facePick() + (code ? `<input id="nick" maxlength="18" placeholder="Your name" aria-label="Your name" value="${esc(store.get('deepline.name') || '')}"><button class="go" data-do="join" data-code="${esc(code)}">Join room ${esc(code)}</button><button class="alt" data-do="solo">Play solo instead</button>`
-    : `${old ? '<button class="go" data-do="resume">Continue your game</button>' : ''}${window.io ? '<button class="go" data-do="online">Play online with friends</button>' : ''}${radios('map', 'Map', [['world', 'World'], ['atlantic', 'Atlantic, quick']], pick)}${radios('rivals', 'Rivals', [[1, 1], [2, 2], [3, 3], [4, 4]], store.get('deepline.rivals') || 2)}${radios('level', 'Skill', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], store.get('deepline.level') || 'medium')}<div class="two"><button class="${old || window.io ? 'alt' : 'go'}" data-do="new">${old ? 'New game' : window.io ? 'Play solo' : 'Play'}</button><button class="alt" data-do="rules">How to play</button></div>`);
+    : `${old ? '<button class="go" data-do="resume">Continue your game</button>' : ''}${window.io ? '<button class="go" data-do="online">Play online with friends</button>' : ''}${radios('map', 'Map', [['world', 'World'], ['atlantic', 'Atlantic (quick)']], pick)}${radios('rivals', 'Rivals', [[1, 1], [2, 2], [3, 3], [4, 4]], store.get('deepline.rivals') || 2)}${radios('level', 'Skill', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], store.get('deepline.level') || 'medium')}<div class="two"><button class="${old || window.io ? 'alt' : 'go'}" data-do="new">${old ? 'New game' : window.io ? 'Play solo' : 'Play'}</button><button class="alt" data-do="rules">How to play</button></div><div class="two"><button class="alt" data-do="settings">Settings</button>${DESKTOP ? '<button class="alt" data-do="exit">Quit</button>' : '<button class="alt" data-do="credits">Credits</button>'}</div>`);
 }
 function startLocal(o) { endShow(); $('omen').hidden = true; ses?.close(); v = null; seen = 0; closeSheet(); $('hand').removeAttribute('style'); useMap(o.resume ? o.resume.state.map : o.map); board.sync(ROUTES.map(() => -1)); $('dock').hidden = false; document.body.className = ''; ses = new LocalSession(o, hooks); requestAnimationFrame(() => board.home()); ses.begin(); }
 async function goOnline(code) {
@@ -406,19 +430,18 @@ function onlineSheet() { sheet('online', `${X}<h2>Play online</h2><input id="nic
 /* ---------- input ---------- */
 const val = (n, d) => document.querySelector(`input[name=${n}]:checked`)?.value || d;
 const DO = {
-  tips: () => { const off = store.get('deepline.tips') === 'off'; store.set('deepline.tips', off ? null : 'off'); if (off) TIPS.forEach(([id]) => store.set('deepline.tip.' + id, null)); else $('coach').hidden = true; menuSheet(); },
   letgo: () => { closeSheet(); send({ type: 'done' }); },
   skip: () => { endShow(); results(); sound('win'); }, race: () => raceSheet(),
-  history: historySheet, pace: () => { const k = Object.keys(PACE), n = k[(k.indexOf(store.get('deepline.pace') || 'normal') + 1) % k.length]; store.set('deepline.pace', n); menuSheet(); },
+  history: historySheet,
   aim: aimSheet, devices: () => devicesSheet(), cam: () => media('cam'), mic: () => media('mic'),
   close: shut,
   leave: () => { if (ses.online && v && v.phase !== 'over' && v.you) sheet('leave', `${X}<h2 style="padding-right:48px">Leave this game?</h2><p>A bot will run your company so the others can finish. You can come back and take over again with the same link or code.</p><div class="row"><button class="go" data-do="quit">Leave</button><button class="alt" data-do="close">Stay</button></div>`); else DO.quit(); }, offer: () => send({ type: 'offer' }), pass: () => send({ type: 'pass' }), results: () => { endShow(); results(); }, rules: () => sheet('rules', `${X}<h2>How to play</h2>${rules()}`, true), chat: () => (sheetKind === 'chat' ? closeSheet() : chatSheet()),
-  keep: () => { arc = null; send({ type: 'keep', ids: [...picks] }).then((e) => e || board.home()); }, sound: () => { sound.toggle(); sound('tap'); menuSheet(); }, sea: () => { sound.toggleSea(); menuSheet(); }, quit: () => { if (location.search) window.history.replaceState(null, '', location.pathname); toTitle(); },
+  keep: () => { arc = null; send({ type: 'keep', ids: [...picks] }).then((e) => e || board.home()); }, settings: () => settingsSheet(), credits: () => creditsSheet(), exit: () => DESKTOP?.quit(), quit: () => { if (location.search) window.history.replaceState(null, '', location.pathname); toTitle(); },
   resume: () => startLocal({ resume: LocalSession.saved() }), solo: () => { window.history.replaceState(null, '', location.pathname); toTitle(); },
   new: () => { const rivals = +val('rivals', 2), level = val('level', 'medium'); store.set('deepline.rivals', rivals); store.set('deepline.level', level); startLocal({ rivals, level, face: myFace(), map: M.id, trouble: M.id === 'world' }); },
   again: () => { if (ses.online) { closeSheet(); if (ses.room.hostPid === ses.pid) lobby(ses.room); else say('Waiting for the host to start another game.'); } else startLocal({ rivals: v.players.length - 1, level: ses.level, face: myFace(), map: v.map, trouble: v.troubleOn }); },
   online: onlineSheet, create: () => goOnline(), join: (b) => goOnline(b.dataset.code), bot: () => ses.ask('addBot', { level: 'medium' }).then((r) => r.ok || say(r.error, 'bad')), begin: () => ses.ask('start').then((r) => r.ok || say(r.error, 'bad')),
-  copy: async (b) => { const u = `${location.origin}/?room=${ses.room.code}`; try { await navigator.clipboard.writeText(u); b.textContent = 'Copied'; } catch { b.textContent = u; } },
+  copy: async (b) => { const u = `${SERVER || location.origin}/?room=${ses.room.code}`; try { await navigator.clipboard.writeText(u); b.textContent = 'Copied'; } catch { b.textContent = u; } },
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
@@ -429,13 +452,14 @@ document.addEventListener('click', (e) => {
   else if (d.find) { const id = +d.find; closeSheet(); arc = [id]; marks(); board.focus([CONTRACTS[id].a, CONTRACTS[id].b]); }
   else if (d.goto) { const r = ROUTES[+d.goto]; routeSheet(r.id); board.focus([r.a, r.b], covered()); }
   else if (d.pay) { closeSheet(); send({ type: 'claim', route: +d.route, color: d.pay }); }
+  else if (d.set) change(d.set, d.val);
   else if (d.trade) tradeSheet(d.trade);
   else if (d.want) { closeSheet(); send({ type: 'trade', color: d.from, want: d.want }); }
   else if (d.tip) { store.set('deepline.tip.' + d.tip, '1'); if (d.off) store.set('deepline.tips', 'off'); $('coach').hidden = true; }
   else if (d.quick) ses.ask('chat', { text: QUICK[+d.quick] });
   else if (d.care) { closeSheet(); send({ type: d.care, route: +d.route, color: d.color }); }
   else if (d.kick) ses.ask('kick', { pid: d.kick });
-  else if (d.face) { store.set('deepline.face', d.face); sound('tap'); document.querySelectorAll('[data-face]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.face === d.face)); }
+  else if (d.face) { store.set('deepline.face', d.face); sound('tap'); document.querySelectorAll('[data-face]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.face === d.face)); document.querySelectorAll('.pick b').forEach((x) => { x.textContent = CAPTAINS[+d.face].name; }); }
   else if (d.plate) playerSheet(+d.plate);
   else if (d.block) { const on = d.block === 'muted' ? ses.media.isMuted(d.who) : ses.media.isHidden(d.who); ses.media.setBlocked(d.who, { [d.block]: !on }); faces(); playerSheet(+d.seat); }
   else if (b.id === 'menu') menuSheet(); else if (b.id === 'whole') board.home(false, true); else if (b.id === 'mine') mineSheet(); else if (b.id === 'lay') routesSheet();

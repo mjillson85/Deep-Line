@@ -235,3 +235,11 @@ body.open #coach{display:none}
 #meter{height:12px;border-radius:6px;background:#dccb9b;overflow:hidden}#meter i{display:block;height:100%;width:0;background:#1f9d63;transition:width .1s}
 .tiny{font-size:14px;margin:4px 0 10px}.dev{display:grid;gap:4px;margin:10px 0;font-weight:600}.dev select{width:100%;min-height:46px;padding:8px 10px;border-radius:10px;border:2px solid #cdbb88;background:#fffaf0;color:var(--ink);font:inherit;font-weight:400}
 #sheet .row.av{flex-wrap:wrap}
+
+/* settings, credits, title extras */
+.opt{display:grid;gap:4px;font-weight:600}.opt>div{display:flex;gap:6px}#sheet .opt button{flex:1;min-height:46px;border-radius:10px;font-weight:600}#sheet .opt button[aria-pressed=true]{background:var(--sea3);color:#fff}
+.vol input{width:100%;height:44px;accent-color:#e2553a;margin:0}
+.pick{margin:0;text-align:center;font-size:15px;color:#d5e3f5}.pick b{color:#fff}
+#sheet{scrollbar-width:thin;scrollbar-color:#a8935c #0000}
+body.side #tools{left:68px;right:auto;top:12px;bottom:auto}
+.dev.vol{margin:2px 0;gap:0}.vol input{height:36px}#sheet .opt{gap:3px}.home #sheet{max-height:92%}

@@ -8,14 +8,16 @@ function wake() { // browsers only allow sound after a click or tap
   if (ctx.state === 'suspended') ctx.resume();
 }
 addEventListener('pointerdown', wake, { passive: true }); addEventListener('keydown', wake);
-function ocean() { if (!ctx || !buf.surf) return; if (!surf) { surf = ctx.createBufferSource(); surf.buffer = buf.surf; surf.loop = true; surf.loopStart = .5; surf.loopEnd = 26.5; surf.connect(bed); surf.start(0, .5); } bed.gain.linearRampToValueAtTime(bed.gain.value, ctx.currentTime); bed.gain.linearRampToValueAtTime(sound.sea && !document.hidden ? .16 : 0, ctx.currentTime + 1.5); }
+function ocean() { if (!ctx || !buf.surf) return; if (!surf) { surf = ctx.createBufferSource(); surf.buffer = buf.surf; surf.loop = true; surf.loopStart = .5; surf.loopEnd = 26.5; surf.connect(bed); surf.start(0, .5); } bed.gain.linearRampToValueAtTime(bed.gain.value, ctx.currentTime); bed.gain.linearRampToValueAtTime(sound.sea && !document.hidden ? .32 * sound.seaVol : 0, ctx.currentTime + 1.5); }
 document.addEventListener('visibilitychange', ocean);
 const LEVEL = { card: .55, shuffle: .5, paper: .5, tap: .5, lay: .6, live: .75, turn: .55, win: .8, storm: .8, shark: .8, anchor: .7, cut: .75, mend: .65, guard: .6 };
 // far: something another player did, so keep it in the background.
 export function sound(k, { far = false } = {}) {
   if (!sound.on || ctx?.state !== 'running') return; const b = buf[k === 'card' ? `card${(n++ % 4) + 1}` : k]; if (!b) return;
-  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.playbackRate.value = k === 'card' || k === 'lay' ? .95 + Math.random() * .1 : 1; g.gain.value = LEVEL[k] * (far ? .45 : 1); s.connect(g).connect(fx); s.start();
+  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.playbackRate.value = k === 'card' || k === 'lay' ? .95 + Math.random() * .1 : 1; g.gain.value = LEVEL[k] * (far ? .45 : 1) * sound.vol * 1.25; s.connect(g).connect(fx); s.start();
 }
+const vol = (k, d) => { const x = parseFloat(store.get(k)); return x >= 0 && x <= 1 ? x : d; };
+sound.vol = vol('deepline.vol', .8); sound.seaVol = vol('deepline.seavol', .5);
+sound.setVol = (x) => { sound.vol = x; sound.on = x > 0; store.set('deepline.vol', String(x)); store.set('deepline.mute', sound.on ? null : '1'); };
+sound.setSea = (x) => { sound.seaVol = x; sound.sea = x > 0; store.set('deepline.seavol', String(x)); store.set('deepline.nosea', sound.sea ? null : '1'); ocean(); };
 sound.on = store.get('deepline.mute') !== '1'; sound.sea = store.get('deepline.nosea') !== '1';
-sound.toggle = () => { sound.on = !sound.on; store.set('deepline.mute', sound.on ? null : '1'); };
-sound.toggleSea = () => { sound.sea = !sound.sea; store.set('deepline.nosea', sound.sea ? null : '1'); ocean(); };

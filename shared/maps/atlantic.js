@@ -5,7 +5,7 @@ export default {
   BOUNDS: {"x0":-5.16,"x1":5.16,"z0":-5.83,"z1":4.735},
   CITIES: [
     {"id":"nuk","name":"Nuuk","x":-0.972,"z":-5.093,"side":"t","isle":false,"gate":false},
-    {"id":"rey","name":"Reykjavik","x":1.578,"z":-5.168,"side":"t","isle":false,"gate":false},
+    {"id":"rey","name":"Reykjavík","x":1.578,"z":-5.168,"side":"t","isle":false,"gate":false},
     {"id":"brg","name":"Bergen","x":3.903,"z":-4.443,"side":"r","isle":false,"gate":false},
     {"id":"dub","name":"Cork","x":2.804,"z":-3.029,"side":"l","isle":false,"gate":false},
     {"id":"lon","name":"Plymouth","x":3.216,"z":-2.84,"side":"r","isle":false,"gate":false},
@@ -205,11 +205,11 @@ export default {
     ["whale",1.806,1.61,0.8],
   ],
   PLACES: [
-    {"t":"North America","x":-4.128,"z":-1.411,"s":0.95,"sea":false},
+    {"t":"North America","x":-4.042,"z":-3.79,"s":0.8,"sea":false},
     {"t":"South America","x":-1.118,"z":3.123,"s":0.95,"sea":false},
     {"t":"Africa","x":3.655,"z":0.279,"s":0.85,"sea":false},
     {"t":"Europe","x":4.558,"z":-3.126,"s":0.7,"sea":false},
-    {"t":"Greenland","x":-0.172,"z":-5.461,"s":0.55,"sea":false},
+    {"t":"Greenland","x":0.43,"z":-5.632,"s":0.45,"sea":false},
     {"t":"Atlantic Ocean","x":-0.172,"z":-0.047,"s":1.1,"sea":true},
   ],
 };
