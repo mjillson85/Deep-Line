@@ -20,6 +20,7 @@
     "three": "0.186.0"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@fontsource/jost": "^5.0.0",
     "@fontsource/righteous": "^5.0.0",
     "socket.io-client": "^4.8.4",

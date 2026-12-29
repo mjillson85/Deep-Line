@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { Server } from 'socket.io';
 import { Room, rooms } from './rooms.js';
+import { BUILD } from '../shared/version.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -35,15 +36,16 @@ export function createGameServer() {
       if (!room || !member || room.members.get(member.key) !== member) return reply(cb, 'Not in a room');
       try { reply(cb, fn(...args)); } catch (e) { console.error(e); reply(cb, 'Server error'); }
     };
+    const old = (d, cb) => d?.build !== undefined && d.build !== BUILD && (reply(cb, 'Your copy of Deep Line doesn\'t match the server. Update the game (or reload the page), then try again.'), true);
     const enter = (r, d, cb) => {
       if (typeof d.key !== 'string' || d.key.length < 16 || d.key.length > 64) return reply(cb, 'Bad client key');
       if (room && room !== r && member) { socket.leave(room.code); room.leave(member); }
       room = r; member = r.join(socket, d.key, d.name, d.face);
       reply(cb, null, { code: r.code, pid: member.pid });
     };
-    socket.on('create', (d, cb) => enter(new Room(io), d || {}, cb));
+    socket.on('create', (d, cb) => old(d, cb) || enter(new Room(io), d || {}, cb));
     socket.on('join', (d, cb) => {
-      d ||= {}; const r = rooms.get(String(d.code || '').toUpperCase().trim());
+      d ||= {}; if (old(d, cb)) return; const r = rooms.get(String(d.code || '').toUpperCase().trim());
       if (!r) return reply(cb, 'No room with that code. Check it and try again.');
       if (r.members.size >= 12 && !r.members.has(d.key)) return reply(cb, 'That room is full.');
       enter(r, d, cb);

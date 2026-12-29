@@ -371,7 +371,7 @@ const rules = () => `<ol><li><b>Goal:</b> the most points. You get them by layin
 <li><b>Trouble at sea:</b> nothing happens until everyone has had ${QUIET_ROUNDS} turns. After that, about every ${gapFor(3)} rounds (${gapFor(2)} with 2 players), sharks, storms and anchors go after cables that are already laid, and whoever is in last place chooses which rival's cable (with 3 or more players, not the company that was hit last time). Nobody sends trouble twice in a row: the next lowest goes instead. If last place is shared, whoever of them plays later chooses. The owner gets a full round of warning. On your turn, protect the cable with a repair ship or matching cards: 1 for a cable of 1 or 2 sections, 2 for 3 or 4, and 3 for anything longer. You can do it before or after your move. Or take the risk and mend it later with a repair ship or ${MEND} matching cards. Neither uses up your turn. The same cable is never attacked twice. A cut cable doesn't count for contracts, continents or the longest line.</li>
 <li><b>No move?</b> Pass. If everyone passes in a row, the game ends.</li></ol><p>${MOUSE ? 'Drag to move the map and scroll to zoom.' : 'Drag to move the map and pinch to zoom.'} Orange ports still need connecting.</p>`;
 const range = (id, label, val) => `<label class="dev vol"><span>${label}</span><input type="range" min="0" max="100" step="5" value="${Math.round(val * 100)}" data-vol="${id}"></label>`;
-const isFull = () => (DESKTOP ? DESKTOP.full : !!document.fullscreenElement);
+const isFull = () => (DESKTOP ? DESKTOP.isFull() : !!document.fullscreenElement);
 function settingsSheet() {
   const pick = (k, label, opts, on) => `<div class="opt"><span>${label}</span><div>${opts.map(([v2, t]) => `<button class="alt" data-set="${k}" data-val="${v2}" aria-pressed="${v2 === on}">${t}</button>`).join('')}</div></div>`;
   sheet('settings', `${X}<h2 style="padding-right:48px">Settings</h2>${range('fx', 'Sound effects', sound.on ? sound.vol : 0)}${range('sea', 'Ocean sound', sound.sea ? sound.seaVol : 0)}
@@ -389,6 +389,7 @@ function creditsSheet() {
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented) return; if (sheetKind && !['offer', 'lobby'].includes(sheetKind)) shut(); else if (!sheetKind && ses && v && !document.body.classList.contains('home')) menuSheet();
 });
+if (DESKTOP) addEventListener('resize', () => setTimeout(() => { if (sheetKind === 'settings') settingsSheet(); }, 150));
 document.addEventListener('fullscreenchange', () => { if (sheetKind === 'settings') settingsSheet(); });
 document.addEventListener('input', (e) => { const k = e.target.dataset?.vol; if (!k) return; const x = +e.target.value / 100; if (k === 'fx') sound.setVol(x); else sound.setSea(x); });
 document.addEventListener('change', (e) => { if (e.target.dataset?.vol === 'fx') sound('card'); });
@@ -423,7 +424,8 @@ function toTitle() {
 function startLocal(o) { endShow(); $('omen').hidden = true; ses?.close(); v = null; seen = 0; closeSheet(); $('hand').removeAttribute('style'); useMap(o.resume ? o.resume.state.map : o.map); board.sync(ROUTES.map(() => -1)); $('dock').hidden = false; document.body.className = ''; ses = new LocalSession(o, hooks); requestAnimationFrame(() => board.home()); ses.begin(); }
 async function goOnline(code) {
   const nick = $('nick').value.trim(); if (!nick) { $('nick').focus(); return; } store.set('deepline.name', nick);
-  ses?.close(); v = null; seen = 0; plateKey = ''; useMap('world'); board.sync(ROUTES.map(() => -1)); board.setTrouble(null, []); ses = new OnlineSession(hooks); const err = await ses.enter(nick, code, myFace()); if (err) hooks.gone(err); else window.history.replaceState(null, '', `?room=${ses.code}`); // so a reload can get straight back in
+  ses?.close(); v = null; seen = 0; plateKey = ''; useMap('world'); board.sync(ROUTES.map(() => -1)); board.setTrouble(null, []); ses = new OnlineSession(hooks); const mine = ses, slow = setTimeout(() => { if (ses === mine) say('Connecting. If nobody has played for a while, the server takes up to a minute to wake up.', '', 60000); }, 2500);
+  const err = await Promise.race([mine.enter(nick, code, myFace()), new Promise((ok) => setTimeout(ok, 80000, 'Couldn\'t reach the server. Check your internet connection and try again. Solo games work without it.'))]); clearTimeout(slow); if (ses !== mine) return; say('', '', 1); if (err) hooks.gone(err); else window.history.replaceState(null, '', `?room=${ses.code}`); // so a reload can get straight back in
 }
 function onlineSheet() { sheet('online', `${X}<h2>Play online</h2><input id="nick" maxlength="18" placeholder="Your name" aria-label="Your name" value="${esc(store.get('deepline.name') || '')}"><button class="go" data-do="create">Make a room</button><form class="row" id="joinForm"><input id="code" maxlength="5" placeholder="Room code" aria-label="Room code" autocapitalize="characters" autocomplete="off"><button class="alt">Join a room</button></form>`); }
 

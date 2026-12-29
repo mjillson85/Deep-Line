@@ -58,3 +58,7 @@ public/js/media.js is vegas-poker's camera code, with device picking and failure
 Room, server and camera code adapted from [vegas-poker](https://github.com/Guinnessstache/vegas-poker) by GuinnessStache (MIT).
 Landmark, card and captain paintings generated with Gemini by Matt; the sheets are in art/ and tools/cut-landmarks.py cuts them out.
 Coastlines, borders, rivers, lakes and land relief from Natural Earth, sea floor from NOAA's ETOPO1 (all public domain), baked onto each map by tools/bake-terrain.py. Fonts: Jost and Righteous (SIL Open Font License).
+
+## Windows app
+
+`node tools/build-desktop.mjs` builds it into release/ (needs `npm install`). desktop/ holds the window, icon and permissions. Solo play works offline; online rooms use the website's server. Raise BUILD in shared/version.js when rules or maps change, and update the server and the app together.
