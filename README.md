@@ -1,4 +1,6 @@
-# Deep Line
+# Sharks & Cables
+
+Called Deep Line until December 2026, so the repo, the server address and some names in the code still say that.
 
 A 3D route-building board game about rival undersea cable companies. 2 to 5 players, online or solo against bots.
 

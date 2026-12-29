@@ -1,4 +1,4 @@
-// Deep Line rules engine. Pure data in, pure data out: the server and the browser run this same file.
+// Sharks & Cables rules engine. Pure data in, pure data out: the server and the browser run this same file.
 import { MAPS, mapOf } from './maps.js';
 import { RACE, RACE_POINTS, reach } from './continents.js';
 

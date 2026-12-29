@@ -39,7 +39,7 @@ export function createGameServer() {
       if (!room || !member || room.members.get(member.key) !== member) return reply(cb, 'Not in a room');
       try { reply(cb, fn(...args)); } catch (e) { console.error(e); reply(cb, 'Server error'); }
     };
-    const old = (d, cb) => d?.build !== undefined && d.build !== BUILD && (reply(cb, 'Your copy of Deep Line doesn\'t match the server. Update the game (or reload the page), then try again.'), true);
+    const old = (d, cb) => d?.build !== undefined && d.build !== BUILD && (reply(cb, 'Your copy of Sharks & Cables doesn\'t match the server. Update the game (or reload the page), then try again.'), true);
     const enter = (r, d, cb) => {
       if (room && member && (room !== r || member.key !== d.key) && room.members.get(member.key) === member) { socket.leave(room.code); room.leave(member); room = member = null; } // one connection, one seat
       if (!rooms.has(r.code)) return reply(cb, 'That room has closed.');
@@ -78,7 +78,7 @@ export function startServer({ port = Number(process.env.PORT) || 3000, quiet = f
     server.listen(port, () => {
       const actual = server.address().port;
       if (!quiet) {
-        console.log(`\n  Deep Line is running on http://localhost:${actual}`);
+        console.log(`\n  Sharks & Cables is running on http://localhost:${actual}`);
         for (const l of Object.values(networkInterfaces())) for (const n of l || []) if (n.family === 'IPv4' && !n.internal) console.log(`    Same Wi-Fi: http://${n.address}:${actual}`);
       }
       resolve({ port: actual, close: () => new Promise((r) => { io.close(); server.close(() => r()); }) });

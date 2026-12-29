@@ -338,3 +338,4 @@ body.pano #sheet{bottom:calc(var(--below,14px) - 6px)}
   #market{display:flex;justify-content:center;gap:clamp(4px,.35vw,10px)}#market>*{flex:0 1 calc(var(--card)*.84);width:auto;min-width:0;max-width:none}
   #hand{justify-content:center;gap:clamp(5px,.5vw,12px)}body & .chip,.chip{flex:0 1 calc(var(--card)*.84);max-width:calc(var(--card)*.84);height:var(--card)}}
 }
+#title h1{font-size:clamp(46px,min(13.5vw,13vh),104px);line-height:.98;text-wrap:balance}#title h1 i{font-style:normal;color:var(--buoy);text-shadow:0 5px 0 #7c2417}
