@@ -332,7 +332,7 @@ const rules = () => `<ol><li><b>Goal:</b> the most points. You get them by layin
 <li><b>On your turn, pick one:</b> take cards, lay a route, or take contracts.</li>
 <li><b>Take cards:</b> take ${take()}, face-up or mystery, in any mix. If ${FLUSH} face-up cards share a color, all five are swapped for new ones. Repair ships are never face-up: they only come from the mystery pile.</li>
 <li><b>Lay a route:</b> pay one card per section, all in the route's color. Grey routes take any one color. Repair ships are wild and count as any color. Ships in your color then stand on the route, and yours have a bright edge.</li>
-<li><b>Route points:</b> ${ROUTE_POINTS.slice(1).join(', ')} for lengths 1 to 6.</li>
+<li><b>Route points:</b> ${ROUTE_POINTS.slice(1, 7).join(', ')} for lengths 1 to 6. The World map has one giant, Auckland to Cape Horn: 8 sections of any one color for ${ROUTE_POINTS[8]} points.</li>
 <li><b>Side-by-side routes:</b> you can own only one of the pair. With 2 or 3 players, the other one closes.</li>
 <li><b>Contracts:</b> join the two cities with your own cable to earn the number shown. If you never do, you lose half that number. They count at the end.</li>
 <li><b>Leases:</b> you have ${LEASES}. On your turn, pay ${LEASE} matching cards and one rival cable counts for your contracts too, until the end. It doesn't use up your turn, and it doesn't count for continents or the longest line. You can protect or mend a cable you lease.</li>

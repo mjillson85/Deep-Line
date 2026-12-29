@@ -4,13 +4,13 @@ import { RACE, RACE_POINTS, reach } from './continents.js';
 
 export const COLORS = ['R', 'O', 'Y', 'G', 'B', 'V', 'K', 'W'];
 export const SHIP = '*';                       // the repair ship card stands in for any colour
-export const ROUTE_POINTS = [0, 1, 2, 4, 6, 8, 10];
+export const ROUTE_POINTS = [0, 1, 2, 4, 6, 8, 10, 13, 16]; // by length. Only the World has an 8: Auckland to Cape Horn
 export const LAST_CALL = 2;                    // this many or fewer left triggers the final round
 export const HEAD_START = [0, 1, 1, 2, 2];     // extra opening cards by turn order, so going later is no handicap
 export const LONGEST_BONUS = 5;
 export const penalty = (pts) => Math.floor(pts / 2); // what an unfinished contract costs
 export const MIN_PLAYERS = 2, MAX_PLAYERS = 5;
-export const guardCost = (route) => Math.ceil(route.len / 2); // matching cards to protect a cable, if you have no repair ship: 1, 2 or 3 by length
+export const guardCost = (route) => Math.min(3, Math.ceil(route.len / 2)); // matching cards to protect a cable, if you have no repair ship: 1, 2 or 3 by length
 export const LEASES = 2, LEASE = 3, TRADE = 3; // leases each, matching cards a lease costs, matching cards a trade costs
 export const MEND = 3;                         // matching cards to mend a cut cable, if you have no repair ship
 export const TROUBLE = ['shark', 'storm', 'anchor'];
